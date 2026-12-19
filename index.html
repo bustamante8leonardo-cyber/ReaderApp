@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#F97316" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Lector" />
+  <title>Lector Simple</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+
+  <!-- Fuentes: Atkinson Hyperlegible (por defecto) y OpenDyslexic (opcional para dislexia) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet" />
+  <link href="https://fonts.cdnfonts.com/css/open-dyslexic" rel="stylesheet" />
+
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- ================= VISTA PRINCIPAL (3 PESTAÑAS) ================= -->
+  <div id="app-shell" class="app-shell">
+    <header class="app-header">
+      <h1 id="header-title">Biblioteca</h1>
+    </header>
+
+    <main class="app-main">
+      <!-- Pestaña 1: Biblioteca (EPUB) -->
+      <section id="tab-biblioteca" class="tab-panel active" aria-label="Biblioteca de libros">
+        <div id="books-list" class="accordion-list"></div>
+        <div id="books-empty" class="empty-state hidden">
+          <p class="empty-title">Todavía no cargaste libros</p>
+          <p class="empty-sub">Andá a la pestaña <strong>Más</strong> para subir tu primer archivo <code>.epub</code>.</p>
+        </div>
+      </section>
+
+      <!-- Pestaña 2: Mangas (PDF) -->
+      <section id="tab-mangas" class="tab-panel" aria-label="Carpetas de mangas">
+        <div id="mangas-list" class="accordion-list"></div>
+        <div id="mangas-empty" class="empty-state hidden">
+          <p class="empty-title">Todavía no creaste carpetas de manga</p>
+          <p class="empty-sub">Andá a la pestaña <strong>Más</strong> para crear una carpeta y subir capítulos <code>.pdf</code>.</p>
+        </div>
+      </section>
+
+      <!-- Pestaña 3: Más (Gestión + Espacio + Versión) -->
+      <section id="tab-mas" class="tab-panel" aria-label="Gestión y configuración">
+        <!-- Sección Libros -->
+        <div class="card">
+          <div class="card-header-row">
+            <h2>Libros (.epub)</h2>
+          </div>
+          <div class="segment-group" role="tablist">
+            <button type="button" class="segment-btn active" data-book-mode="new">Agregar nuevo</button>
+            <button type="button" class="segment-btn" data-book-mode="edit">Editar existente</button>
+          </div>
+
+          <!-- Formulario: Libro nuevo -->
+          <form id="form-book-new" class="form-stack">
+            <label class="field">
+              <span>Archivo del libro (.epub) *</span>
+              <input type="file" id="new-book-file" accept=".epub,application/epub+zip" required />
+            </label>
+            <label class="field">
+              <span>Quiz opcional (.json)</span>
+              <input type="file" id="new-book-quiz" accept=".json,application/json" />
+              <small class="hint">Si no cargás un quiz, el libro queda como lectura libre.</small>
+            </label>
+            <label class="field">
+              <span>Título (opcional, se lee del EPUB si lo dejás vacío)</span>
+              <input type="text" id="new-book-title" placeholder="Ej: El mago de Terramar" />
+            </label>
+            <div class="field-row">
+              <label class="field">
+                <span>Autor (opcional)</span>
+                <input type="text" id="new-book-author" placeholder="Se lee del EPUB" />
+              </label>
+              <label class="field">
+                <span>Género (opcional)</span>
+                <input type="text" id="new-book-genre" placeholder="Ej: Fantasía" />
+              </label>
+            </div>
+            <button type="submit" class="btn btn-primary" id="btn-save-new-book">Guardar libro</button>
+          </form>
+
+          <!-- Formulario: Editar libro existente -->
+          <div id="panel-book-edit" class="form-stack hidden">
+            <label class="field">
+              <span>Elegí un libro</span>
+              <select id="edit-book-select"></select>
+            </label>
+
+            <form id="form-book-edit" class="form-stack hidden">
+              <label class="field">
+                <span>Título</span>
+                <input type="text" id="edit-book-title" required />
+              </label>
+              <div class="field-row">
+                <label class="field">
+                  <span>Autor</span>
+                  <input type="text" id="edit-book-author" />
+                </label>
+                <label class="field">
+                  <span>Género</span>
+                  <input type="text" id="edit-book-genre" />
+                </label>
+              </div>
+              <label class="field">
+                <span>Reemplazar archivo .epub (conserva tu progreso)</span>
+                <input type="file" id="edit-book-file" accept=".epub,application/epub+zip" />
+                <small class="hint" id="edit-book-file-info"></small>
+              </label>
+              <label class="field">
+                <span>Agregar o reemplazar Quiz (.json)</span>
+                <input type="file" id="edit-book-quiz" accept=".json,application/json" />
+                <small class="hint" id="edit-book-quiz-info"></small>
+              </label>
+              <div class="inline-actions">
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-remove-quiz">Quitar quiz</button>
+              </div>
+              <label class="field">
+                <span>Desfase de capítulos para el Quiz (avanzado)</span>
+                <input type="number" id="edit-book-offset" min="0" max="50" step="1" value="0" />
+                <small class="hint" id="edit-book-chapters-info"></small>
+              </label>
+              <button type="submit" class="btn btn-primary">Guardar cambios</button>
+              <button type="button" class="btn btn-danger-outline" id="btn-delete-book">Eliminar libro</button>
+            </form>
+          </div>
+        </div>
+
+        <!-- Sección Mangas -->
+        <div class="card">
+          <div class="card-header-row">
+            <h2>Mangas (.pdf)</h2>
+          </div>
+          <div class="segment-group" role="tablist">
+            <button type="button" class="segment-btn active" data-manga-mode="new">Nueva carpeta</button>
+            <button type="button" class="segment-btn" data-manga-mode="edit">Editar existente</button>
+          </div>
+
+          <!-- Formulario: Manga nuevo -->
+          <form id="form-manga-new" class="form-stack">
+            <label class="field">
+              <span>Nombre del manga (carpeta) *</span>
+              <input type="text" id="new-manga-name" placeholder="Ej: One Piece" required />
+            </label>
+            <label class="field">
+              <span>Capítulos iniciales (.pdf, opcional)</span>
+              <input type="file" id="new-manga-files" accept=".pdf,application/pdf" multiple />
+              <small class="hint">Sugerencia de nombre: <code>001.pdf</code>, <code>002.pdf</code>, <code>012.5.pdf</code></small>
+            </label>
+            <button type="submit" class="btn btn-primary">Crear carpeta</button>
+          </form>
+
+          <!-- Panel: Editar manga existente -->
+          <div id="panel-manga-edit" class="form-stack hidden">
+            <label class="field">
+              <span>Elegí un manga</span>
+              <select id="edit-manga-select"></select>
+            </label>
+
+            <div id="manga-edit-content" class="form-stack hidden">
+              <form id="form-manga-rename" class="field-inline">
+                <input type="text" id="edit-manga-name" required />
+                <button type="submit" class="btn btn-secondary btn-sm">Renombrar</button>
+              </form>
+
+              <label class="field">
+                <span>Agregar capítulos (.pdf)</span>
+                <input type="file" id="edit-manga-add-files" accept=".pdf,application/pdf" multiple />
+                <button type="button" class="btn btn-primary btn-sm" id="btn-add-manga-chapters">Subir seleccionados</button>
+              </label>
+
+              <div>
+                <div class="sublabel">Capítulos cargados (orden automático)</div>
+                <ul id="edit-manga-chapters-list" class="manage-list"></ul>
+              </div>
+
+              <button type="button" class="btn btn-danger-outline" id="btn-delete-manga">Eliminar carpeta completa</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Ayuda rápida del formato JSON del Quiz -->
+        <details class="card details-card">
+          <summary>Formato del archivo Quiz (.json)</summary>
+          <div class="details-body">
+            <p class="hint">Usá <code>correcta</code> empezando desde <strong>0</strong> (0 = primera opción, 1 = segunda, etc.).</p>
+            <pre id="quiz-json-example" class="code-sample"></pre>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-copy-quiz-example">Copiar ejemplo JSON</button>
+          </div>
+        </details>
+
+        <!-- Footer de espacio disponible y versión -->
+        <footer class="mas-footer">
+          <div class="storage-box">
+            <div class="storage-row">
+              <span>Almacenamiento local</span>
+              <span id="storage-pct">Calculando...</span>
+            </div>
+            <div class="storage-bar">
+              <div id="storage-bar-fill" class="storage-bar-fill" style="width: 0%;"></div>
+            </div>
+            <div class="storage-row storage-meta">
+              <span id="storage-detail">Usado: — / Disponible: —</span>
+              <button type="button" class="link-btn" id="btn-request-persist">Proteger datos</button>
+            </div>
+          </div>
+          <div class="version-line">Versión V1.0.0</div>
+        </footer>
+      </section>
+    </main>
+
+    <!-- Barra de navegación inferior (3 pestañas) -->
+    <nav class="bottom-nav" aria-label="Navegación principal">
+      <button type="button" class="nav-btn active" data-tab="biblioteca">
+        <span class="nav-icon" aria-hidden="true">▤</span>
+        <span>Biblioteca</span>
+      </button>
+      <button type="button" class="nav-btn" data-tab="mangas">
+        <span class="nav-icon" aria-hidden="true">◫</span>
+        <span>Mangas</span>
+      </button>
+      <button type="button" class="nav-btn" data-tab="mas">
+        <span class="nav-icon" aria-hidden="true">＋</span>
+        <span>Más</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- ================= MODAL DE QUIZ (AL RETOMAR EPUB) ================= -->
+  <div id="quiz-modal" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="quiz-heading">
+    <div class="quiz-sheet">
+      <div class="quiz-top">
+        <span id="quiz-pending-label" class="quiz-badge">Repaso pendiente</span>
+        <span id="quiz-counter" class="quiz-counter">1 / 1</span>
+      </div>
+
+      <div id="quiz-question-view">
+        <h2 id="quiz-heading" class="quiz-question"></h2>
+        <div id="quiz-options" class="quiz-options"></div>
+        <p id="quiz-feedback" class="quiz-feedback hidden"></p>
+        <div class="quiz-actions">
+          <button type="button" class="btn btn-primary" id="btn-quiz-action" disabled>Comprobar</button>
+          <button type="button" class="btn btn-ghost" id="btn-quiz-skip">Saltar por ahora e ir a leer</button>
+        </div>
+      </div>
+
+      <div id="quiz-result-view" class="quiz-result hidden">
+        <h2>¡Repaso completado!</h2>
+        <p id="quiz-score-text" class="quiz-score"></p>
+        <p class="hint">Los capítulos repasados ya no se volverán a preguntar.</p>
+        <button type="button" class="btn btn-primary" id="btn-quiz-finish">Ir a leer</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= VISOR EPUB ================= -->
+  <div id="epub-reader" class="reader hidden" data-theme="light" data-font="atkinson">
+    <header class="reader-topbar">
+      <button type="button" class="reader-icon-btn" id="epub-back-btn" aria-label="Volver">←</button>
+      <div class="reader-title" id="epub-title-bar">Libro</div>
+      <div class="reader-progress" id="epub-progress-bar">0%</div>
+      <button type="button" class="reader-icon-btn" id="epub-settings-btn" aria-label="Ajustes de lectura">⚙</button>
+    </header>
+
+    <!-- Panel simple de ajustes (solo fondo, fuente normal/dislexia y tamaño) -->
+    <div id="epub-settings-panel" class="settings-panel hidden">
+      <div class="setting-row">
+        <span>Fondo</span>
+        <div class="toggle-group">
+          <button type="button" class="toggle-btn active" data-epub-theme="light">Claro</button>
+          <button type="button" class="toggle-btn" data-epub-theme="dark">Oscuro</button>
+        </div>
+      </div>
+      <div class="setting-row">
+        <span>Fuente</span>
+        <div class="toggle-group">
+          <button type="button" class="toggle-btn active" data-epub-font="atkinson">Normal</button>
+          <button type="button" class="toggle-btn" data-epub-font="dyslexia">Dislexia</button>
+        </div>
+      </div>
+      <div class="setting-row">
+        <span>Tamaño</span>
+        <div class="toggle-group">
+          <button type="button" class="toggle-btn" id="epub-font-dec">A-</button>
+          <span id="epub-font-size-val" class="font-size-val">18px</span>
+          <button type="button" class="toggle-btn" id="epub-font-inc">A+</button>
+        </div>
+      </div>
+      <div class="setting-meta" id="epub-chapter-debug">Cap. 1</div>
+    </div>
+
+    <!-- Área de texto paginada (touch desactivado para pasar página) -->
+    <div id="epub-stage" class="epub-stage">
+      <div id="epub-viewport" class="epub-viewport">
+        <div id="epub-content" class="epub-content"></div>
+      </div>
+      <div id="epub-loading" class="reader-loading hidden">Cargando libro...</div>
+    </div>
+
+    <footer class="reader-bottombar">
+      <button type="button" class="arrow-btn" id="epub-prev-btn" aria-label="Página anterior">←</button>
+      <button type="button" class="arrow-btn" id="epub-next-btn" aria-label="Página siguiente">→</button>
+    </footer>
+  </div>
+
+  <!-- ================= VISOR PDF (MANGAS) ================= -->
+  <div id="pdf-reader" class="reader pdf-reader hidden">
+    <header class="reader-topbar">
+      <button type="button" class="reader-icon-btn" id="pdf-back-btn" aria-label="Volver">←</button>
+      <div class="reader-title" id="pdf-title-bar">Manga</div>
+      <div class="reader-progress" id="pdf-page-bar">1 / 1</div>
+    </header>
+
+    <!-- Área de página PDF (touch SOLO para zoom y pan) -->
+    <div id="pdf-stage" class="pdf-stage">
+      <div id="pdf-transform-layer" class="pdf-transform-layer">
+        <canvas id="pdf-canvas"></canvas>
+      </div>
+      <button type="button" id="pdf-zoom-reset" class="zoom-reset-btn hidden">1.0x</button>
+      <div id="pdf-loading" class="reader-loading hidden">Cargando capítulo...</div>
+    </div>
+
+    <footer class="reader-bottombar">
+      <button type="button" class="arrow-btn" id="pdf-prev-btn" aria-label="Página anterior">←</button>
+      <button type="button" class="arrow-btn" id="pdf-next-btn" aria-label="Página siguiente">→</button>
+    </footer>
+  </div>
+
+  <!-- Toast de notificaciones -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <!-- Librerías externas (se cachean para funcionar offline tras la primera visita) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" crossorigin="anonymous"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" crossorigin="anonymous"></script>
+
+  <!-- Scripts de la app -->
+  <script src="./db.js"></script>
+  <script src="./epub-parser.js"></script>
+  <script src="./epub-reader.js"></script>
+  <script src="./pdf-reader.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>

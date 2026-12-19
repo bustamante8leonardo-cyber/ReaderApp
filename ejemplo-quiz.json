@@ -1,0 +1,35 @@
+{
+  "capitulos": [
+    {
+      "numero": 1,
+      "titulo": "Ejemplo de capítulo 1",
+      "preguntas": [
+        {
+          "pregunta": "¿Por qué el protagonista decide aceptar la misión?",
+          "opciones": [
+            "Para ganar dinero rápido",
+            "Para proteger a su aldea",
+            "Por error"
+          ],
+          "correcta": 1,
+          "explicacion": "Opcional: breve repaso de la respuesta."
+        }
+      ]
+    },
+    {
+      "numero": 2,
+      "titulo": "Ejemplo de capítulo 2",
+      "preguntas": [
+        {
+          "pregunta": "¿Qué objeto encuentran al final del capítulo?",
+          "opciones": [
+            "Una llave antigua",
+            "Un mapa roto",
+            "Un libro vacío"
+          ],
+          "correcta": 0
+        }
+      ]
+    }
+  ]
+}
