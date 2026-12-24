@@ -1,6 +1,6 @@
 /* Controlador principal: 3 pestañas, acordeones, gestión y Quiz acumulativo */
 (() => {
-  const APP_VERSION = 'V1.0.0';
+  const APP_VERSION = 'V1.1.0';
   const QUIZ_EXAMPLE = JSON.stringify({
     capitulos: [
       {
@@ -807,14 +807,68 @@
     }
   }
 
+
+  /* ---------------- PUENTE NATIVO PARA APK ANDROID ---------------- */
+  window.LectorNative = {
+    __v110: true,
+    syncReaderState() {
+      const active =
+        (typeof EpubReader !== 'undefined' && EpubReader.isOpen()) ||
+        (typeof PdfReader !== 'undefined' && PdfReader.isOpen());
+      if (window.AndroidBridge && typeof window.AndroidBridge.setReaderActive === 'function') {
+        try { window.AndroidBridge.setReaderActive(Boolean(active)); } catch (_) {}
+      }
+    },
+    onHardwarePageTurn(direction) {
+      if (EpubReader.isOpen()) {
+        if (direction === 'next') EpubReader.goNext();
+        else if (direction === 'prev') EpubReader.goPrev();
+        return true;
+      }
+      if (PdfReader.isOpen()) {
+        if (direction === 'next') PdfReader.goNext();
+        else if (direction === 'prev') PdfReader.goPrev();
+        return true;
+      }
+      return false;
+    },
+    handleBack() {
+      if (EpubReader.isOpen()) {
+        if (EpubReader.isSettingsOpen()) {
+          EpubReader.closeSettings();
+        } else {
+          EpubReader.close();
+        }
+        return true;
+      }
+      if (PdfReader.isOpen()) {
+        PdfReader.close();
+        return true;
+      }
+      const quizModal = document.getElementById('quiz-modal');
+      if (quizModal && !quizModal.classList.contains('hidden')) {
+        document.getElementById('btn-quiz-skip').click();
+        return true;
+      }
+      return false;
+    }
+  };
+
   /* ---------------- INICIO ---------------- */
   document.addEventListener('DOMContentLoaded', () => {
     document.querySelector('.version-line').textContent = `Versión ${APP_VERSION}`;
+    const apkRow = document.getElementById('apk-settings-row');
+    const apkUrlBtn = document.getElementById('btn-change-github-url');
+    if (apkRow && apkUrlBtn && window.AndroidBridge && typeof window.AndroidBridge.openUrlConfig === 'function') {
+      apkRow.classList.remove('hidden');
+      apkUrlBtn.addEventListener('click', () => window.AndroidBridge.openUrlConfig());
+    }
     EpubReader.init();
     PdfReader.init();
     bindQuizEvents();
     bindEvents();
     registerSW();
+    window.LectorNative.syncReaderState();
     reloadData();
   });
 })();

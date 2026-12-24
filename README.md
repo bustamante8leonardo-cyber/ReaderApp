@@ -1,47 +1,24 @@
-# Lector Simple (PWA V1.0.0)
+# Lector Simple (V1.1.0 + APK Android)
 
-Lector minimalista de libros `.epub` (con repaso por cuestionarios `.json`) y mangas `.pdf` pensado para Android (como un Moto G22). Funciona 100% local y offline una vez abierto en el navegador.
+Lector minimalista de libros `.epub` (con repaso por cuestionarios `.json`) y mangas `.pdf`, ahora con proyecto nativo Android (`WebView`) para pasar páginas con los botones físicos de volumen (**Volumen Abajo = siguiente**, **Volumen Arriba = anterior**) sin cambiar el volumen ni mostrar la barra lateral.
 
-## Qué subir a GitHub
+## Qué hay en este paquete
 
-Subí **todo el contenido** de esta carpeta directamente a la raíz de un repositorio público en GitHub:
+1. **Archivos web (V1.1.0)** en la raíz (`index.html`, `styles.css`, `app.js`, `db.js`, `epub-parser.js`, `epub-reader.js`, `pdf-reader.js`, `manifest.json`, `sw.js`, `ejemplo-quiz.json`, `icons/`):
+   - Se actualizan al instante desde GitHub Pages (el Service Worker pasó a modo *network-first*).
+   - Integran `window.LectorNative` para los botones de volumen, botón Atrás de Android y flechas del teclado.
+   - Agregan un botón **"Cambiar enlace de GitHub"** dentro de **Más** (visible solo al abrir la app desde la APK).
+2. **Proyecto Android** en `android/`:
+   - Cáscara nativa `WebView` minimalista con ícono naranja liso `#F97316`.
+   - Intercepta Volumen Abajo/Arriba **únicamente** mientras estás leyendo un EPUB o un PDF.
+   - Permite seleccionar `.epub`, `.json` y múltiples `.pdf` sin bloqueos de MIME en Android.
+   - Pantalla inicial simple para pegar tu URL de GitHub Pages la primera vez que abrís la APK.
+3. **Compilación automática en GitHub Actions** en `.github/workflows/build-apk.yml`:
+   - Compila el archivo `LectorSimple-v1.1.0.apk` gratis en la nube sin instalar Android Studio.
 
-- `index.html`
-- `styles.css`
-- `app.js`
-- `db.js`
-- `epub-parser.js`
-- `epub-reader.js`
-- `pdf-reader.js`
-- `manifest.json`
-- `sw.js`
-- `ejemplo-quiz.json`
-- `icons/icon-192.png`
-- `icons/icon-512.png`
-- `icons/apple-touch-icon.png`
+## Cómo compilar la APK
 
-## Cómo publicarlo con GitHub Pages (gratis)
-
-1. Creá un repositorio nuevo en GitHub (por ejemplo `lector-simple`).
-2. Subí los archivos (y la carpeta `icons/`).
-3. Entrá a **Settings → Pages**.
-4. En **Build and deployment → Branch**, elegí `main` y carpeta `/ (root)`, y tocá **Save**.
-5. En 1 o 2 minutos te dará una URL tipo `https://TU-USUARIO.github.io/lector-simple/`.
-
-## Cómo instalarlo en tu Moto G22
-
-1. Abrí esa URL en **Chrome** (con Wi-Fi la primera vez, así guarda offline los lectores y las fuentes).
-2. Tocá el menú de tres puntos (`⋮`) → **Agregar a la pantalla principal** / **Instalar app**.
-3. Opcional: andá a la pestaña **Más** y tocá **Proteger datos** para pedirle a Android que no limpie la biblioteca.
-
-## Formato sugerido para capítulos de manga (PDF)
-
-Nombrá los archivos con ceros a la izquierda para asegurar el orden automático:
-- `001.pdf`
-- `002.pdf`
-- `012.5.pdf`
-- `013.pdf`
-
-## Cómo armar el Quiz (.json) para libros
-
-En `ejemplo-quiz.json` tenés una plantilla. Recordá que `correcta` empieza en **0** (0 = primera opción, 1 = segunda, 2 = tercera).
+1. Subí todo el contenido de esta carpeta a tu repositorio de GitHub (asegurate de que también esté `.github/workflows/build-apk.yml`).
+2. En GitHub, entrá a la pestaña **Actions → Compilar APK Android → Run workflow**.
+3. Opcionalmente pegá tu enlace de GitHub Pages en el campo `app_url` (o dejalo vacío y pegalo la primera vez que abras la APK en el celular).
+4. Cuando termine (unos 2–4 minutos, tilde verde), entrá al run y descargá **LectorSimple-APK** (viene comprimido en un `.zip`, descomprimilo para obtener `LectorSimple-v1.1.0.apk`).

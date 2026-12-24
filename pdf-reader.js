@@ -197,6 +197,9 @@ const PdfReader = (() => {
     }
     els.root.classList.add('hidden');
     resetZoom();
+    if (window.LectorNative && typeof window.LectorNative.syncReaderState === 'function') {
+      window.LectorNative.syncReaderState();
+    }
     const cb = state.onCloseCallback;
     state.chapter = null;
     if (cb) cb();
@@ -214,6 +217,16 @@ const PdfReader = (() => {
     });
     els.zoomReset.addEventListener('click', resetZoom);
     bindTouchZoom();
+    window.addEventListener('keydown', (e) => {
+      if (els.root.classList.contains('hidden') || !state.pdfDoc) return;
+      if (e.key === 'ArrowRight' && state.pageNum < state.totalPages) {
+        e.preventDefault();
+        renderPage(state.pageNum + 1);
+      } else if (e.key === 'ArrowLeft' && state.pageNum > 1) {
+        e.preventDefault();
+        renderPage(state.pageNum - 1);
+      }
+    });
     let lastW = window.innerWidth;
     let lastH = window.innerHeight;
     window.addEventListener('resize', () => {
@@ -240,6 +253,9 @@ const PdfReader = (() => {
     els.pageBar.textContent = '—';
     els.root.classList.remove('hidden');
     els.loading.classList.remove('hidden');
+    if (window.LectorNative && typeof window.LectorNative.syncReaderState === 'function') {
+      window.LectorNative.syncReaderState();
+    }
 
     try {
       const blob = await LectorDB.getChapterFile(chapterMeta.id);
@@ -256,5 +272,15 @@ const PdfReader = (() => {
     }
   }
 
-  return { init, open };
+  function isOpen() {
+    return !!els.root && !els.root.classList.contains('hidden');
+  }
+  function goNext() {
+    if (state.pdfDoc && state.pageNum < state.totalPages) renderPage(state.pageNum + 1);
+  }
+  function goPrev() {
+    if (state.pdfDoc && state.pageNum > 1) renderPage(state.pageNum - 1);
+  }
+
+  return { init, open, close, goNext, goPrev, isOpen };
 })();

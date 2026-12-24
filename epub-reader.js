@@ -261,6 +261,9 @@ const EpubReader = (() => {
     els.settingsPanel.classList.add('hidden');
     els.root.classList.add('hidden');
     els.content.innerHTML = '';
+    if (window.LectorNative && typeof window.LectorNative.syncReaderState === 'function') {
+      window.LectorNative.syncReaderState();
+    }
     const cb = state.onCloseCallback;
     state.parsed = null;
     state.bookMeta = null;
@@ -313,6 +316,17 @@ const EpubReader = (() => {
     document.getElementById('epub-font-dec').addEventListener('click', () => changeFontSize(-2));
     document.getElementById('epub-font-inc').addEventListener('click', () => changeFontSize(+2));
 
+    window.addEventListener('keydown', (e) => {
+      if (els.root.classList.contains('hidden') || !state.parsed) return;
+      if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        goNext();
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        goPrev();
+      }
+    });
+
     window.addEventListener('resize', () => {
       if (els.root.classList.contains('hidden') || !state.parsed) return;
       const oldRatio =
@@ -351,6 +365,9 @@ const EpubReader = (() => {
     els.settingsPanel.classList.add('hidden');
     els.root.classList.remove('hidden');
     els.loading.classList.remove('hidden');
+    if (window.LectorNative && typeof window.LectorNative.syncReaderState === 'function') {
+      window.LectorNative.syncReaderState();
+    }
 
     applyPrefs();
 
@@ -373,5 +390,15 @@ const EpubReader = (() => {
     }
   }
 
-  return { init, open };
+  function isOpen() {
+    return !!els.root && !els.root.classList.contains('hidden');
+  }
+  function isSettingsOpen() {
+    return !!els.settingsPanel && !els.settingsPanel.classList.contains('hidden');
+  }
+  function closeSettings() {
+    if (els.settingsPanel) els.settingsPanel.classList.add('hidden');
+  }
+
+  return { init, open, close, goNext, goPrev, isOpen, isSettingsOpen, closeSettings };
 })();

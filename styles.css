@@ -1058,3 +1058,11 @@ input[type="file"] {
   text-align: center;
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
 }
+
+/* Fila extra visible solo dentro de la APK */
+.apk-url-row {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  text-align: center;
+}

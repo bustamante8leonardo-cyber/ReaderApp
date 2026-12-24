@@ -1,24 +1,6 @@
-const CACHE_NAME = 'lector-pwa-v1.0.0';
-const LOCAL_ASSETS = [
-  './',
-  './index.html',
-  './styles.css',
-  './db.js',
-  './epub-parser.js',
-  './epub-reader.js',
-  './pdf-reader.js',
-  './app.js',
-  './manifest.json',
-  './ejemplo-quiz.json',
-  './icons/icon-192.png',
-  './icons/icon-512.png',
-  './icons/apple-touch-icon.png'
-];
+const CACHE_NAME = 'lector-pwa-v1.1.0';
 
-self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(LOCAL_ASSETS))
-  );
+self.addEventListener('install', () => {
   self.skipWaiting();
 });
 
@@ -36,28 +18,25 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
-
-  // Ignorar blob: o data:
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
 
-  // Para recursos locales: cache-first con fallback a red
+  // Archivos locales (HTML/CSS/JS): network-first para que los cambios en GitHub Pages se reflejen al instante
   if (url.origin === self.location.origin) {
     event.respondWith(
-      caches.match(event.request).then((cached) => {
-        if (cached) return cached;
-        return fetch(event.request).then((response) => {
+      fetch(new Request(event.request.url, { cache: 'no-cache' }))
+        .then((response) => {
           if (response && response.ok) {
             const copy = response.clone();
             caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
           }
           return response;
-        }).catch(() => caches.match('./index.html'));
-      })
+        })
+        .catch(() => caches.match(event.request))
     );
     return;
   }
 
-  // Para CDN externos (JSZip, PDF.js, fuentes): cache-first después de la primera carga
+  // Librerías CDN y fuentes (versiones fijas): cache-first para abrir rápido
   event.respondWith(
     caches.match(event.request).then((cached) => {
       if (cached) return cached;
