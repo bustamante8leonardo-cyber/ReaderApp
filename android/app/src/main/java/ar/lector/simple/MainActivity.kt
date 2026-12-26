@@ -8,7 +8,14 @@ import android.content.SharedPreferences
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
+import android.content.ContentValues
+import android.os.Build
 import android.os.Bundle
+import android.os.Environment
+import android.provider.MediaStore
+import android.util.Base64
+import java.io.File
+import java.io.FileOutputStream
 import android.text.InputType
 import android.util.TypedValue
 import android.view.Gravity
@@ -95,6 +102,42 @@ class MainActivity : AppCompatActivity() {
                 showSetupOverlay(fromApp = true)
             }
         }
+
+        @JavascriptInterface
+        fun saveBase64File(filename: String, mimeType: String, base64Data: String): Boolean {
+            return try {
+                val safeName = filename.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+                val bytes = Base64.decode(base64Data, Base64.DEFAULT)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    val values = ContentValues().apply {
+                        put(MediaStore.Downloads.DISPLAY_NAME, safeName)
+                        put(MediaStore.Downloads.MIME_TYPE, mimeType)
+                        put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                        put(MediaStore.Downloads.IS_PENDING, 1)
+                    }
+                    val resolver = applicationContext.contentResolver
+                    val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                        ?: return false
+                    resolver.openOutputStream(uri)?.use { it.write(bytes) }
+                    values.clear()
+                    values.put(MediaStore.Downloads.IS_PENDING, 0)
+                    resolver.update(uri, values, null, null)
+                } else {
+                    val dir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: filesDir
+                    val outFile = File(dir, safeName)
+                    FileOutputStream(outFile).use { it.write(bytes) }
+                }
+                runOnUiThread {
+                    Toast.makeText(this@MainActivity, "Guardado en Descargas: $safeName", Toast.LENGTH_LONG).show()
+                }
+                true
+            } catch (e: Exception) {
+                runOnUiThread {
+                    Toast.makeText(this@MainActivity, "Error al guardar archivo", Toast.LENGTH_SHORT).show()
+                }
+                false
+            }
+        }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -109,7 +152,7 @@ class MainActivity : AppCompatActivity() {
         controller.isAppearanceLightNavigationBars = false
 
         rootContainer = FrameLayout(this).apply {
-            setBackgroundColor(Color.parseColor("#18181A"))
+            setBackgroundColor(Color.parseColor("#0B1120"))
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
@@ -130,7 +173,7 @@ class MainActivity : AppCompatActivity() {
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT
             )
-            setBackgroundColor(Color.parseColor("#F6F5F2"))
+            setBackgroundColor(Color.parseColor("#0B1120"))
         }
 
         setupOverlay = buildSetupOverlay()
@@ -478,7 +521,7 @@ class MainActivity : AppCompatActivity() {
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(Color.parseColor("#F6F5F2"))
+            setBackgroundColor(Color.parseColor("#0B1120"))
             setPadding(dp(24), dp(24), dp(24), dp(24))
             visibility = View.GONE
             layoutParams = FrameLayout.LayoutParams(
@@ -490,14 +533,14 @@ class MainActivity : AppCompatActivity() {
         val title = TextView(this).apply {
             text = "Conectá tu Lector Simple"
             textSize = 22f
-            setTextColor(Color.parseColor("#1E1C1A"))
+            setTextColor(Color.parseColor("#E2E8F0"))
             setTypeface(typeface, android.graphics.Typeface.BOLD)
         }
 
         val subtitle = TextView(this).apply {
             text = "Pegá el enlace de tu GitHub Pages (por ejemplo:\nhttps://tu-usuario.github.io/lector-simple/)"
             textSize = 14f
-            setTextColor(Color.parseColor("#66615A"))
+            setTextColor(Color.parseColor("#94A3B8"))
             setPadding(0, dp(8), 0, dp(18))
         }
 
@@ -505,9 +548,9 @@ class MainActivity : AppCompatActivity() {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
             hint = "https://tu-usuario.github.io/lector-simple/"
             textSize = 15f
-            setTextColor(Color.parseColor("#1E1C1A"))
-            setHintTextColor(Color.parseColor("#9A948C"))
-            background = roundedBg("#FFFFFF", 10, "#E2DDD5")
+            setTextColor(Color.parseColor("#E2E8F0"))
+            setHintTextColor(Color.parseColor("#64748B"))
+            background = roundedBg("#131C31", 10, "#24324D")
             setPadding(dp(14), dp(12), dp(14), dp(12))
             isSingleLine = true
         }
@@ -541,7 +584,7 @@ class MainActivity : AppCompatActivity() {
             text = "Cancelar"
             isAllCaps = false
             textSize = 14f
-            setTextColor(Color.parseColor("#66615A"))
+            setTextColor(Color.parseColor("#94A3B8"))
             background = roundedBg("#EFECE6", 10)
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -564,7 +607,7 @@ class MainActivity : AppCompatActivity() {
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setBackgroundColor(Color.parseColor("#F6F5F2"))
+            setBackgroundColor(Color.parseColor("#0B1120"))
             setPadding(dp(24), dp(24), dp(24), dp(24))
             visibility = View.GONE
             layoutParams = FrameLayout.LayoutParams(
@@ -577,7 +620,7 @@ class MainActivity : AppCompatActivity() {
             text = "Sin conexión con GitHub Pages"
             textSize = 20f
             gravity = Gravity.CENTER
-            setTextColor(Color.parseColor("#1E1C1A"))
+            setTextColor(Color.parseColor("#E2E8F0"))
             setTypeface(typeface, android.graphics.Typeface.BOLD)
         }
 
@@ -585,7 +628,7 @@ class MainActivity : AppCompatActivity() {
             text = ""
             textSize = 14f
             gravity = Gravity.CENTER
-            setTextColor(Color.parseColor("#66615A"))
+            setTextColor(Color.parseColor("#94A3B8"))
             setPadding(0, dp(10), 0, dp(20))
         }
 
@@ -608,7 +651,7 @@ class MainActivity : AppCompatActivity() {
             text = "Cambiar enlace"
             isAllCaps = false
             textSize = 14f
-            setTextColor(Color.parseColor("#1E1C1A"))
+            setTextColor(Color.parseColor("#E2E8F0"))
             background = roundedBg("#EFECE6", 10)
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,

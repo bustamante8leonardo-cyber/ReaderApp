@@ -92,6 +92,7 @@ const PdfReader = (() => {
 
   async function renderPage(num) {
     if (!state.pdfDoc) return;
+    if (typeof ReadingTracker !== 'undefined') ReadingTracker.recordActivity();
     if (state.renderTask) {
       try { state.renderTask.cancel(); } catch (_) {}
       state.renderTask = null;
@@ -186,6 +187,7 @@ const PdfReader = (() => {
   }
 
   async function close() {
+    if (typeof ReadingTracker !== 'undefined') await ReadingTracker.stop();
     await persistProgress();
     if (state.renderTask) {
       try { state.renderTask.cancel(); } catch (_) {}
@@ -265,6 +267,7 @@ const PdfReader = (() => {
       state.totalPages = state.pdfDoc.numPages;
       const startPage = Math.max(1, Math.min(state.totalPages, chapterMeta.lastPage || 1));
       await renderPage(startPage);
+      if (typeof ReadingTracker !== 'undefined') ReadingTracker.start('pdf');
     } catch (err) {
       els.loading.classList.add('hidden');
       alert(`Error al abrir el PDF: ${err.message}`);

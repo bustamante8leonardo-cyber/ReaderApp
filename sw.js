@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lector-pwa-v1.1.0';
+const CACHE_NAME = 'lector-pwa-v2.0.0';
 
 self.addEventListener('install', () => {
   self.skipWaiting();

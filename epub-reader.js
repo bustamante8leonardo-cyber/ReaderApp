@@ -58,7 +58,7 @@ const EpubReader = (() => {
   }
 
   function applyPrefs() {
-    const prefs = state.bookMeta.readerPrefs || { theme: 'light', font: 'atkinson', fontSize: 18 };
+    const prefs = state.bookMeta.readerPrefs || { theme: 'dark', font: 'atkinson', fontSize: 18 };
     state.bookMeta.readerPrefs = prefs;
     els.root.setAttribute('data-theme', prefs.theme);
     els.root.setAttribute('data-font', prefs.font);
@@ -212,6 +212,7 @@ const EpubReader = (() => {
 
   async function goNext() {
     if (!state.parsed) return;
+    if (typeof ReadingTracker !== 'undefined') ReadingTracker.recordActivity();
     els.settingsPanel.classList.add('hidden');
 
     if (state.pageInChapter < state.totalPagesInChapter - 1) {
@@ -241,6 +242,7 @@ const EpubReader = (() => {
 
   async function goPrev() {
     if (!state.parsed) return;
+    if (typeof ReadingTracker !== 'undefined') ReadingTracker.recordActivity();
     els.settingsPanel.classList.add('hidden');
 
     if (state.pageInChapter > 0) {
@@ -256,6 +258,7 @@ const EpubReader = (() => {
   }
 
   async function close() {
+    if (typeof ReadingTracker !== 'undefined') await ReadingTracker.stop();
     await persistProgress();
     revokeBlobs();
     els.settingsPanel.classList.add('hidden');
@@ -383,6 +386,7 @@ const EpubReader = (() => {
       );
       const savedRatio = bookMeta.progress?.pageRatio ?? 0;
       await renderChapter(savedIdx, false, savedRatio);
+      if (typeof ReadingTracker !== 'undefined') ReadingTracker.start('epub');
     } catch (err) {
       els.loading.classList.add('hidden');
       alert(`Error al abrir el libro: ${err.message}`);

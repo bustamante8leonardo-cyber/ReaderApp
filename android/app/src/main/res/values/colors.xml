@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="brand_orange">#F97316</color>
-    <color name="bar_dark">#18181A</color>
-    <color name="bg_light">#F6F5F2</color>
+    <color name="bar_dark">#0B1120</color>
+    <color name="bg_dark">#0B1120</color>
 </resources>
