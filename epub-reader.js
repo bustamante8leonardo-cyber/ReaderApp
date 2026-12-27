@@ -1,4 +1,7 @@
-/* Visor EPUB: paginación por columnas CSS, solo flechas (← / →), sin touch para pasar página */
+/* Visor EPUB V2.1:
+   - Paginación por columnas CSS, solo flechas (← / →), sin touch para pasar página.
+   - Integrado con ReadingTracker (bloques estrictos de 5 min por libro).
+*/
 const EpubReader = (() => {
   const PAGE_GAP = 36;
   let state = {
@@ -35,26 +38,6 @@ const EpubReader = (() => {
       try { URL.revokeObjectURL(u); } catch (_) {}
     }
     state.blobUrls = [];
-  }
-
-  function getLogicalQuizNumber(chapterIdx) {
-    if (!state.parsed) return null;
-    const ch = state.parsed.chapters[chapterIdx];
-    if (!ch || ch.logicalNumber === null) return null;
-    const offset = Number(state.bookMeta.quizChapterOffset || 0);
-    const num = ch.logicalNumber - offset;
-    return num >= 1 ? num : null;
-  }
-
-  function markCompleted(chapterNum) {
-    if (!chapterNum || chapterNum < 1) return;
-    if (!Array.isArray(state.bookMeta.completedChapters)) {
-      state.bookMeta.completedChapters = [];
-    }
-    if (!state.bookMeta.completedChapters.includes(chapterNum)) {
-      state.bookMeta.completedChapters.push(chapterNum);
-      state.bookMeta.completedChapters.sort((a, b) => a - b);
-    }
   }
 
   function applyPrefs() {
@@ -141,18 +124,17 @@ const EpubReader = (() => {
     const pct = computePercent();
     els.progressBar.textContent = `${pct}%`;
 
+    const totalChapters = state.parsed ? state.parsed.chapters.length : 1;
     const isFirst = state.chapterIdx === 0 && state.pageInChapter === 0;
     const isLast =
       state.parsed &&
-      state.chapterIdx === state.parsed.chapters.length - 1 &&
+      state.chapterIdx === totalChapters - 1 &&
       state.pageInChapter >= state.totalPagesInChapter - 1;
 
     els.prevBtn.disabled = isFirst;
     els.nextBtn.disabled = isLast;
 
-    const qNum = getLogicalQuizNumber(state.chapterIdx);
-    const chInfo = qNum ? `Cap. Quiz #${qNum}` : 'Portada / Intro';
-    els.chapterDebug.textContent = `${chInfo} · Pág. ${state.pageInChapter + 1}/${state.totalPagesInChapter}`;
+    els.chapterDebug.textContent = `Sección ${state.chapterIdx + 1}/${totalChapters} · Pág. ${state.pageInChapter + 1}/${state.totalPagesInChapter}`;
   }
 
   async function persistProgress() {
@@ -218,20 +200,9 @@ const EpubReader = (() => {
     if (state.pageInChapter < state.totalPagesInChapter - 1) {
       state.pageInChapter += 1;
       measureAndTransform(null);
-      // Si llegamos a la última página del último capítulo, marcar ese capítulo como terminado
-      if (
-        state.chapterIdx === state.parsed.chapters.length - 1 &&
-        state.pageInChapter >= state.totalPagesInChapter - 1
-      ) {
-        markCompleted(getLogicalQuizNumber(state.chapterIdx));
-      }
       await persistProgress();
       return;
     }
-
-    // Pasar al siguiente capítulo: marcar el que se acaba de terminar
-    const finishedNum = getLogicalQuizNumber(state.chapterIdx);
-    if (finishedNum !== null) markCompleted(finishedNum);
 
     if (state.chapterIdx < state.parsed.chapters.length - 1) {
       await renderChapter(state.chapterIdx + 1, false, 0);
@@ -258,7 +229,7 @@ const EpubReader = (() => {
   }
 
   async function close() {
-    if (typeof ReadingTracker !== 'undefined') await ReadingTracker.stop();
+    if (typeof ReadingTracker !== 'undefined') ReadingTracker.stop();
     await persistProgress();
     revokeBlobs();
     els.settingsPanel.classList.add('hidden');
@@ -280,11 +251,13 @@ const EpubReader = (() => {
 
     els.settingsBtn.addEventListener('click', (e) => {
       e.stopPropagation();
+      if (typeof ReadingTracker !== 'undefined') ReadingTracker.recordActivity();
       els.settingsPanel.classList.toggle('hidden');
     });
 
-    // Cerrar panel de ajustes si se toca el área de texto (NO pasa página!)
+    // Cerrar panel de ajustes si se toca el área de texto (NO pasa página)
     els.viewport.addEventListener('click', () => {
+      if (typeof ReadingTracker !== 'undefined') ReadingTracker.recordActivity();
       if (!els.settingsPanel.classList.contains('hidden')) {
         els.settingsPanel.classList.add('hidden');
       }
@@ -295,6 +268,8 @@ const EpubReader = (() => {
 
     els.settingsPanel.querySelectorAll('[data-epub-theme]').forEach((btn) => {
       btn.addEventListener('click', async () => {
+        if (!state.bookMeta) return;
+        if (typeof ReadingTracker !== 'undefined') ReadingTracker.recordActivity();
         state.bookMeta.readerPrefs.theme = btn.getAttribute('data-epub-theme');
         applyPrefs();
         await persistProgress();
@@ -303,6 +278,8 @@ const EpubReader = (() => {
 
     els.settingsPanel.querySelectorAll('[data-epub-font]').forEach((btn) => {
       btn.addEventListener('click', async () => {
+        if (!state.bookMeta) return;
+        if (typeof ReadingTracker !== 'undefined') ReadingTracker.recordActivity();
         const oldRatio =
           state.totalPagesInChapter <= 1
             ? 0
@@ -342,6 +319,7 @@ const EpubReader = (() => {
 
   function changeFontSize(delta) {
     if (!state.bookMeta) return;
+    if (typeof ReadingTracker !== 'undefined') ReadingTracker.recordActivity();
     const oldRatio =
       state.totalPagesInChapter <= 1
         ? 0
@@ -379,14 +357,20 @@ const EpubReader = (() => {
       if (!blob) throw new Error('No se encontró el archivo EPUB guardado.');
       state.parsed = await EpubParser.openBook(blob);
 
-      // Si el libro empieza en una página de portada pequeña, avanzar al capítulo guardado
       const savedIdx = Math.max(
         0,
         Math.min(state.parsed.chapters.length - 1, bookMeta.progress?.chapterIdx || 0)
       );
       const savedRatio = bookMeta.progress?.pageRatio ?? 0;
       await renderChapter(savedIdx, false, savedRatio);
-      if (typeof ReadingTracker !== 'undefined') ReadingTracker.start('epub');
+
+      if (typeof ReadingTracker !== 'undefined') {
+        ReadingTracker.start({
+          itemId: state.bookMeta.id,
+          itemTitle: state.bookMeta.title || 'Libro',
+          type: 'epub'
+        });
+      }
     } catch (err) {
       els.loading.classList.add('hidden');
       alert(`Error al abrir el libro: ${err.message}`);

@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es" data-app-theme="abisal">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#0B1120" />
+  <meta name="theme-color" id="meta-theme-color" content="#070E1A" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="Lector" />
   <title>Lector Simple</title>
@@ -20,14 +20,14 @@
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
-  <!-- ================= VISTA PRINCIPAL (5 PESTAÑAS) ================= -->
+  <!-- ================= VISTA PRINCIPAL (4 PESTAÑAS) ================= -->
   <div id="app-shell" class="app-shell">
     <header class="app-header">
-      <h1 id="header-title">Biblioteca</h1>
+      <h1 id="header-title">Libros</h1>
     </header>
 
     <main class="app-main">
-      <!-- Pestaña 1: Biblioteca (EPUB) -->
+      <!-- Pestaña 1: Libros (EPUB) -->
       <section id="tab-biblioteca" class="tab-panel active" aria-label="Biblioteca de libros">
         <div id="books-list" class="accordion-list"></div>
         <div id="books-empty" class="empty-state hidden">
@@ -36,8 +36,8 @@
         </div>
       </section>
 
-      <!-- Pestaña 2: PDF / Mangas -->
-      <section id="tab-mangas" class="tab-panel" aria-label="Carpetas de PDF y mangas">
+      <!-- Pestaña 2: PDFs -->
+      <section id="tab-mangas" class="tab-panel" aria-label="Carpetas de PDF">
         <div id="mangas-list" class="accordion-list"></div>
         <div id="mangas-empty" class="empty-state hidden">
           <p class="empty-title">Todavía no creaste carpetas de PDF</p>
@@ -45,47 +45,17 @@
         </div>
       </section>
 
-      <!-- Pestaña 3: Códices (Pergaminos + Runas) -->
-      <section id="tab-codices" class="tab-panel" aria-label="Códices de estudio">
-        <div class="card">
-          <div class="card-header-row">
-            <h2>Nuevo Códice</h2>
-          </div>
-          <form id="form-codex-new" class="form-stack">
-            <label class="field">
-              <span>Título de la unidad / materia *</span>
-              <input type="text" id="codex-title" placeholder="Ej: Fisiología - Unidad 3" required />
-            </label>
-            <label class="field">
-              <span>Pergamino (resumen / apuntes)</span>
-              <textarea id="codex-scroll" placeholder="Ideas principales, fórmulas o resumen..."></textarea>
-            </label>
-            <label class="field">
-              <span>Runas (preguntas y respuestas rápidas, 1 por línea: Pregunta | Respuesta)</span>
-              <textarea id="codex-runes" placeholder="¿Qué es la homeostasis? | Equilibrio interno del organismo"></textarea>
-            </label>
-            <button type="submit" class="btn btn-primary" id="btn-save-codex">Guardar Códice</button>
-          </form>
-        </div>
-
-        <div id="codices-list"></div>
-        <div id="codices-empty" class="empty-state hidden">
-          <p class="empty-title">Todavía no creaste Códices</p>
-          <p class="empty-sub">Guardá tus pergaminos (resúmenes) y runas (repaso activo) arriba.</p>
-        </div>
-      </section>
-
-      <!-- Pestaña 4: Hábitos y Estadísticas -->
-      <section id="tab-habitos" class="tab-panel" aria-label="Hábitos y lectura">
-        <!-- Resumen superior -->
+      <!-- Pestaña 3: Hábitos de Lectura -->
+      <section id="tab-habitos" class="tab-panel" aria-label="Hábitos de lectura">
+        <!-- Resumen superior: Hoy, Total general y Racha -->
         <div class="stats-strip">
           <div class="stat-tile">
             <span class="stat-tile-val" id="habits-today-read">0 min</span>
-            <span class="stat-tile-lbl">Lectura del día</span>
+            <span class="stat-tile-lbl">Hoy (03–03 hs)</span>
           </div>
           <div class="stat-tile">
-            <span class="stat-tile-val" id="habits-day-score">0/4</span>
-            <span class="stat-tile-lbl">Hábitos</span>
+            <span class="stat-tile-val" id="habits-total-read">0 min</span>
+            <span class="stat-tile-lbl">Total general</span>
           </div>
           <div class="stat-tile">
             <span class="stat-tile-val" id="habits-streak-val">0 días</span>
@@ -93,74 +63,89 @@
           </div>
         </div>
 
-        <!-- Check-in diario + edición últimos 5 días -->
+        <!-- Tarjeta de Avance Semanal -->
         <div class="card">
-          <div class="card-header-row">
-            <h2>Check-in diario</h2>
+          <div class="week-header">
+            <div>
+              <h2 style="margin: 0;">Avance semanal</h2>
+              <small class="hint" id="weekly-range-label">Esta semana</small>
+            </div>
+            <div class="week-nav">
+              <button type="button" class="btn btn-secondary btn-xs" id="btn-week-prev" aria-label="Semana anterior">‹</button>
+              <button type="button" class="btn btn-secondary btn-xs" id="btn-week-next" aria-label="Semana siguiente" disabled>›</button>
+            </div>
           </div>
-          <small class="hint" id="habits-selected-date-label">Hoy · corte 03:00 AM</small>
-          <div id="habits-day-pills" class="day-pills"></div>
 
-          <div id="habits-checklist" class="habits-checklist"></div>
+          <div class="weekly-total-box">
+            <span class="weekly-total-label">Tiempo leído en la semana</span>
+            <strong class="weekly-total-val" id="weekly-total-time">0 min</strong>
+          </div>
 
-          <button type="button" id="btn-morning-bonus" class="bonus-btn">
-            <span id="morning-bonus-status">Activar bono matutino (7:30–8:00 hs)</span>
-          </button>
+          <!-- Balance Día (06:00–18:00) vs Noche (18:00–03:00) -->
+          <div class="period-box">
+            <div class="period-verdict" id="weekly-period-verdict">Sin lectura registrada esta semana</div>
+            <div class="period-bar-track" aria-hidden="true">
+              <div class="period-bar-day" id="weekly-day-bar" style="width: 50%;"></div>
+              <div class="period-bar-night" id="weekly-night-bar" style="width: 50%;"></div>
+            </div>
+            <div class="period-legend">
+              <span>☀ Día (6–18 hs): <strong id="weekly-day-mins">0 min</strong></span>
+              <span>☾ Noche (18–3 hs): <strong id="weekly-night-mins">0 min</strong></span>
+            </div>
+          </div>
 
-          <form id="form-manual-reading" class="field-inline">
-            <input type="number" id="manual-reading-mins" min="1" max="600" placeholder="Sumar lectura manual (min)" required />
-            <button type="submit" class="btn btn-secondary btn-sm">+ Sumar</button>
-          </form>
-        </div>
+          <!-- Barras de los 7 días de la semana -->
+          <div id="weekly-bars" class="chart-7d"></div>
 
-        <!-- Calendario estilo GitHub -->
-        <div class="card">
-          <div class="card-header-row">
-            <h2>Calendario (12 semanas)</h2>
-          </div>
-          <div class="gh-calendar-wrap">
-            <div id="github-calendar-months" class="gh-months-row"></div>
-            <div id="github-calendar-grid" class="gh-grid"></div>
-          </div>
-          <div class="gh-legend">
-            <span>★ Bono / Día perfecto</span>
-            <span>Borde plata: completo · Borde oro: perfecto</span>
-          </div>
-          <div id="github-day-detail" class="gh-detail"></div>
-        </div>
-
-        <!-- Gráfico 14 días -->
-        <div class="card">
-          <div class="card-header-row">
-            <h2>Lectura últimos 14 días</h2>
-          </div>
-          <div class="storage-row storage-meta">
-            <span>Total: <strong id="reading-14d-total">0 min</strong></span>
-            <span>Promedio: <strong id="reading-14d-avg">0 min/día</strong></span>
-          </div>
-          <div id="reading-chart-14d" class="chart-14d"></div>
-          <div style="margin-top: 12px;">
-            <button type="button" class="btn btn-primary" id="btn-export-habits-pdf">Exportar reporte PDF</button>
+          <!-- Libros / PDFs leídos en la semana -->
+          <div class="weekly-books-section">
+            <div class="sublabel">Leído esta semana</div>
+            <ul id="weekly-books-list" class="reading-rank-list"></ul>
           </div>
         </div>
 
-        <!-- Hábitos propios -->
-        <details class="card details-card">
-          <summary>Hábitos propios</summary>
-          <div class="details-body">
-            <form id="form-custom-habit" class="field-inline" style="margin-bottom: 10px;">
-              <input type="text" id="custom-habit-icon" value="✦" maxlength="2" style="width: 54px; text-align: center;" aria-label="Ícono" />
-              <input type="text" id="custom-habit-label" placeholder="Nuevo hábito..." required />
-              <button type="submit" class="btn btn-secondary btn-sm">Agregar</button>
-            </form>
-            <ul id="custom-habits-list" class="manage-list"></ul>
+        <!-- Tiempo acumulado por libro / PDF -->
+        <div class="card">
+          <div class="card-header-row">
+            <h2>Tiempo por libro y PDF</h2>
           </div>
-        </details>
+          <p class="hint" style="margin-bottom: 10px;">Se registra automáticamente cada bloque completo de 5 minutos de lectura.</p>
+          <ul id="alltime-books-list" class="reading-rank-list"></ul>
+        </div>
       </section>
 
-      <!-- Pestaña 5: Más (Gestión + Backup + Espacio + Versión) -->
+      <!-- Pestaña 4: Más (Temas + Gestión + Backup + Espacio + Versión) -->
       <section id="tab-mas" class="tab-panel" aria-label="Gestión y configuración">
-        <!-- Sección Libros -->
+        <!-- Selector de 5 temas oscuros -->
+        <div class="card">
+          <div class="card-header-row">
+            <h2>Color de fondo</h2>
+          </div>
+          <div id="theme-picker" class="theme-picker" role="radiogroup" aria-label="Color de fondo">
+            <button type="button" class="theme-chip active" data-theme-id="abisal" role="radio" aria-checked="true">
+              <span class="theme-swatch swatch-abisal"></span>
+              <span>Azul Abisal</span>
+            </button>
+            <button type="button" class="theme-chip" data-theme-id="bosque" role="radio" aria-checked="false">
+              <span class="theme-swatch swatch-bosque"></span>
+              <span>Verde Bosque</span>
+            </button>
+            <button type="button" class="theme-chip" data-theme-id="amatista" role="radio" aria-checked="false">
+              <span class="theme-swatch swatch-amatista"></span>
+              <span>Morado Amatista</span>
+            </button>
+            <button type="button" class="theme-chip" data-theme-id="grafito" role="radio" aria-checked="false">
+              <span class="theme-swatch swatch-grafito"></span>
+              <span>Gris Grafito</span>
+            </button>
+            <button type="button" class="theme-chip" data-theme-id="cobre" role="radio" aria-checked="false">
+              <span class="theme-swatch swatch-cobre"></span>
+              <span>Cobre Forjado</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Sección Libros (.epub) -->
         <div class="card">
           <div class="card-header-row">
             <h2>Libros (.epub)</h2>
@@ -175,11 +160,6 @@
             <label class="field">
               <span>Archivo del libro (.epub) *</span>
               <input type="file" id="new-book-file" accept=".epub,application/epub+zip" required />
-            </label>
-            <label class="field">
-              <span>Quiz opcional (.json)</span>
-              <input type="file" id="new-book-quiz" accept=".json,application/json" />
-              <small class="hint">Si no cargás un quiz, el libro queda como lectura libre.</small>
             </label>
             <label class="field">
               <span>Título (opcional, se lee del EPUB si lo dejás vacío)</span>
@@ -225,29 +205,16 @@
                 <input type="file" id="edit-book-file" accept=".epub,application/epub+zip" />
                 <small class="hint" id="edit-book-file-info"></small>
               </label>
-              <label class="field">
-                <span>Agregar o reemplazar Quiz (.json)</span>
-                <input type="file" id="edit-book-quiz" accept=".json,application/json" />
-                <small class="hint" id="edit-book-quiz-info"></small>
-              </label>
-              <div class="inline-actions">
-                <button type="button" class="btn btn-ghost btn-sm" id="btn-remove-quiz">Quitar quiz</button>
-              </div>
-              <label class="field">
-                <span>Desfase de capítulos para el Quiz (avanzado)</span>
-                <input type="number" id="edit-book-offset" min="0" max="50" step="1" value="0" />
-                <small class="hint" id="edit-book-chapters-info"></small>
-              </label>
               <button type="submit" class="btn btn-primary">Guardar cambios</button>
               <button type="button" class="btn btn-danger-outline" id="btn-delete-book">Eliminar libro</button>
             </form>
           </div>
         </div>
 
-        <!-- Sección Carpetas PDF / Mangas -->
+        <!-- Sección Carpetas PDF -->
         <div class="card">
           <div class="card-header-row">
-            <h2>Carpetas PDF / Mangas</h2>
+            <h2>Carpetas PDF</h2>
           </div>
           <div class="segment-group" role="tablist">
             <button type="button" class="segment-btn active" data-manga-mode="new">Nueva carpeta</button>
@@ -302,7 +269,7 @@
           <div class="card-header-row">
             <h2>Copia de seguridad (.json)</h2>
           </div>
-          <p class="hint">Respaldá tus hábitos, sesiones de lectura y códices en un archivo JSON.</p>
+          <p class="hint" style="margin-bottom: 10px;">Respaldá tu historial de lectura y preferencias en un archivo JSON.</p>
           <div class="inline-actions" style="margin-bottom: 10px;">
             <button type="button" class="btn btn-secondary btn-sm" id="btn-export-backup">Exportar backup</button>
           </div>
@@ -311,16 +278,6 @@
             <input type="file" id="input-import-backup" accept=".json,application/json" />
           </label>
         </div>
-
-        <!-- Ayuda rápida del formato JSON del Quiz -->
-        <details class="card details-card">
-          <summary>Formato del archivo Quiz (.json)</summary>
-          <div class="details-body">
-            <p class="hint">Usá <code>correcta</code> empezando desde <strong>0</strong> (0 = primera opción, 1 = segunda, etc.).</p>
-            <pre id="quiz-json-example" class="code-sample"></pre>
-            <button type="button" class="btn btn-secondary btn-sm" id="btn-copy-quiz-example">Copiar ejemplo JSON</button>
-          </div>
-        </details>
 
         <!-- Footer de espacio disponible y versión -->
         <footer class="mas-footer">
@@ -340,12 +297,12 @@
           <div id="apk-settings-row" class="apk-url-row hidden">
             <button type="button" class="link-btn" id="btn-change-github-url">Cambiar enlace de GitHub</button>
           </div>
-          <div class="version-line">Versión V2.0.0</div>
+          <div class="version-line">Versión V2.1.0</div>
         </footer>
       </section>
     </main>
 
-    <!-- Barra de navegación inferior (5 pestañas) -->
+    <!-- Barra de navegación inferior (4 pestañas) -->
     <nav class="bottom-nav" aria-label="Navegación principal">
       <button type="button" class="nav-btn active" data-tab="biblioteca">
         <span class="nav-icon" aria-hidden="true">▤</span>
@@ -355,12 +312,8 @@
         <span class="nav-icon" aria-hidden="true">◫</span>
         <span>PDFs</span>
       </button>
-      <button type="button" class="nav-btn" data-tab="codices">
-        <span class="nav-icon" aria-hidden="true">📜</span>
-        <span>Códices</span>
-      </button>
       <button type="button" class="nav-btn" data-tab="habitos">
-        <span class="nav-icon" aria-hidden="true">★</span>
+        <span class="nav-icon" aria-hidden="true">◷</span>
         <span>Hábitos</span>
       </button>
       <button type="button" class="nav-btn" data-tab="mas">
@@ -368,46 +321,6 @@
         <span>Más</span>
       </button>
     </nav>
-  </div>
-
-  <!-- ================= MODAL DE CÓDICE (LECTURA / REPASO) ================= -->
-  <div id="codex-modal" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="codex-modal-title">
-    <div class="quiz-sheet">
-      <div class="quiz-top">
-        <span class="quiz-badge">Códice</span>
-        <button type="button" class="btn btn-ghost btn-xs" id="btn-close-codex-modal">Cerrar</button>
-      </div>
-      <h2 id="codex-modal-title" class="quiz-question"></h2>
-      <div id="codex-modal-scroll" class="scroll-box hidden"></div>
-      <div id="codex-modal-runes"></div>
-    </div>
-  </div>
-
-  <!-- ================= MODAL DE QUIZ (AL RETOMAR EPUB) ================= -->
-  <div id="quiz-modal" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="quiz-heading">
-    <div class="quiz-sheet">
-      <div class="quiz-top">
-        <span id="quiz-pending-label" class="quiz-badge">Repaso pendiente</span>
-        <span id="quiz-counter" class="quiz-counter">1 / 1</span>
-      </div>
-
-      <div id="quiz-question-view">
-        <h2 id="quiz-heading" class="quiz-question"></h2>
-        <div id="quiz-options" class="quiz-options"></div>
-        <p id="quiz-feedback" class="quiz-feedback hidden"></p>
-        <div class="quiz-actions">
-          <button type="button" class="btn btn-primary" id="btn-quiz-action" disabled>Comprobar</button>
-          <button type="button" class="btn btn-ghost" id="btn-quiz-skip">Saltar por ahora e ir a leer</button>
-        </div>
-      </div>
-
-      <div id="quiz-result-view" class="quiz-result hidden">
-        <h2>¡Repaso completado!</h2>
-        <p id="quiz-score-text" class="quiz-score"></p>
-        <p class="hint">Los capítulos repasados ya no se volverán a preguntar.</p>
-        <button type="button" class="btn btn-primary" id="btn-quiz-finish">Ir a leer</button>
-      </div>
-    </div>
   </div>
 
   <!-- ================= VISOR EPUB ================= -->
@@ -480,14 +393,17 @@
     </footer>
   </div>
 
-  <!-- Toast de notificaciones -->
+  <!-- Toast general (parte inferior) -->
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <!-- Aviso mínimo superior "+5 min" (1 segundo, sin bloquear lectura) -->
+  <div id="reading-pulse-toast" class="reading-pulse-toast" aria-live="polite">+5 min</div>
 
   <!-- Librerías externas -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" crossorigin="anonymous"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" crossorigin="anonymous"></script>
 
-  <!-- Scripts de la app V2.0 -->
+  <!-- Scripts de la app V2.1 -->
   <script src="./db.js"></script>
   <script src="./reading-tracker.js"></script>
   <script src="./habits.js"></script>

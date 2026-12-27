@@ -1,13 +1,13 @@
 {
   "name": "Lector Simple",
   "short_name": "Lector",
-  "description": "Lector EPUB/PDF, Códices, seguimiento de lectura y hábitos en modo oscuro.",
+  "description": "Lector EPUB/PDF y seguimiento de lectura diaria en modo oscuro.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#0B1120",
-  "theme_color": "#0B1120",
+  "background_color": "#070E1A",
+  "theme_color": "#070E1A",
   "icons": [
     {
       "src": "./icons/icon-192.png",

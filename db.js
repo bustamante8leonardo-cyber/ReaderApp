@@ -1,7 +1,11 @@
-/* Capa IndexedDB V2.0: mantiene intactos books/mangas de V1.1.0 y agrega sesiones de lectura, hábitos y códices */
+/* Capa IndexedDB V2.1:
+   - Mantiene intactos los stores de libros (.epub) y carpetas PDF (.pdf)
+   - Registra bloques de lectura de 5 min en readingSessions (con fecha lógica 03–03 hs y período día/noche)
+   - Limpia módulos eliminados (sin códices, sin quizzes ni hábitos genéricos)
+*/
 const LectorDB = (() => {
   const DB_NAME = 'lector_simple_db';
-  const DB_VERSION = 2;
+  const DB_VERSION = 3;
   let dbPromise = null;
 
   function open() {
@@ -10,6 +14,8 @@ const LectorDB = (() => {
       const req = indexedDB.open(DB_NAME, DB_VERSION);
       req.onupgradeneeded = (e) => {
         const db = e.target.result;
+        const tx = e.target.transaction;
+
         if (!db.objectStoreNames.contains('books')) {
           db.createObjectStore('books', { keyPath: 'id' });
         }
@@ -26,20 +32,23 @@ const LectorDB = (() => {
         if (!db.objectStoreNames.contains('mangaFiles')) {
           db.createObjectStore('mangaFiles', { keyPath: 'id' });
         }
-        /* Nuevos stores V2.0 */
+
+        /* Store de sesiones/bloques de lectura */
+        let rs;
         if (!db.objectStoreNames.contains('readingSessions')) {
-          const rs = db.createObjectStore('readingSessions', { keyPath: 'id' });
+          rs = db.createObjectStore('readingSessions', { keyPath: 'id' });
           rs.createIndex('by_dateKey', 'dateKey', { unique: false });
+          rs.createIndex('by_itemId', 'itemId', { unique: false });
+        } else {
+          rs = tx.objectStore('readingSessions');
+          if (!rs.indexNames.contains('by_dateKey')) {
+            rs.createIndex('by_dateKey', 'dateKey', { unique: false });
+          }
+          if (!rs.indexNames.contains('by_itemId')) {
+            rs.createIndex('by_itemId', 'itemId', { unique: false });
+          }
         }
-        if (!db.objectStoreNames.contains('habitLogs')) {
-          db.createObjectStore('habitLogs', { keyPath: 'dateKey' });
-        }
-        if (!db.objectStoreNames.contains('customHabits')) {
-          db.createObjectStore('customHabits', { keyPath: 'id' });
-        }
-        if (!db.objectStoreNames.contains('codices')) {
-          db.createObjectStore('codices', { keyPath: 'id' });
-        }
+
         if (!db.objectStoreNames.contains('appMeta')) {
           db.createObjectStore('appMeta', { keyPath: 'key' });
         }
@@ -116,11 +125,17 @@ const LectorDB = (() => {
     });
   }
 
-  /* ---------- CARPETAS PDF (antes Mangas, mantiene mismos stores para compatibilidad) ---------- */
+  /* ---------- CARPETAS PDF (stores mangas/mangaChapters/mangaFiles para compatibilidad) ---------- */
   function getAllMangas() {
     return open().then((db) =>
       reqToPromise(db.transaction('mangas', 'readonly').objectStore('mangas').getAll())
         .then((list) => list.sort((a, b) => (a.name || '').localeCompare(b.name || '', 'es')))
+    );
+  }
+
+  function getManga(id) {
+    return open().then((db) =>
+      reqToPromise(db.transaction('mangas', 'readonly').objectStore('mangas').get(id))
     );
   }
 
@@ -182,7 +197,7 @@ const LectorDB = (() => {
     });
   }
 
-  /* ---------- SESIONES DE LECTURA / ESTUDIO ---------- */
+  /* ---------- SESIONES / BLOQUES DE LECTURA ---------- */
   function saveReadingSession(session) {
     return runTx(['readingSessions'], 'readwrite', (tx) => {
       tx.objectStore('readingSessions').put(session);
@@ -206,65 +221,18 @@ const LectorDB = (() => {
     );
   }
 
-  /* ---------- HÁBITOS DIARIOS ---------- */
-  function saveHabitLog(log) {
-    return runTx(['habitLogs'], 'readwrite', (tx) => {
-      tx.objectStore('habitLogs').put(log);
-    }).then(() => log);
-  }
-
-  function getHabitLog(dateKey) {
+  function getReadingSessionsByItem(itemId) {
     return open().then((db) =>
-      reqToPromise(db.transaction('habitLogs', 'readonly').objectStore('habitLogs').get(dateKey))
+      reqToPromise(
+        db.transaction('readingSessions', 'readonly')
+          .objectStore('readingSessions')
+          .index('by_itemId')
+          .getAll(itemId)
+      )
     );
   }
 
-  function getAllHabitLogs() {
-    return open().then((db) =>
-      reqToPromise(db.transaction('habitLogs', 'readonly').objectStore('habitLogs').getAll())
-    );
-  }
-
-  function getAllCustomHabits() {
-    return open().then((db) =>
-      reqToPromise(db.transaction('customHabits', 'readonly').objectStore('customHabits').getAll())
-        .then((list) => list.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)))
-    );
-  }
-
-  function saveCustomHabit(habit) {
-    return runTx(['customHabits'], 'readwrite', (tx) => {
-      tx.objectStore('customHabits').put(habit);
-    }).then(() => habit);
-  }
-
-  function deleteCustomHabit(id) {
-    return runTx(['customHabits'], 'readwrite', (tx) => {
-      tx.objectStore('customHabits').delete(id);
-    });
-  }
-
-  /* ---------- CÓDICES (UNIDADES: PERGAMINOS + RUNAS) ---------- */
-  function getAllCodices() {
-    return open().then((db) =>
-      reqToPromise(db.transaction('codices', 'readonly').objectStore('codices').getAll())
-        .then((list) => list.sort((a, b) => (a.title || '').localeCompare(b.title || '', 'es')))
-    );
-  }
-
-  function saveCodex(codex) {
-    return runTx(['codices'], 'readwrite', (tx) => {
-      tx.objectStore('codices').put(codex);
-    }).then(() => codex);
-  }
-
-  function deleteCodex(id) {
-    return runTx(['codices'], 'readwrite', (tx) => {
-      tx.objectStore('codices').delete(id);
-    });
-  }
-
-  /* ---------- META / BACKUP ---------- */
+  /* ---------- PREFERENCIAS / META ---------- */
   function getMeta(key) {
     return open().then((db) =>
       reqToPromise(db.transaction('appMeta', 'readonly').objectStore('appMeta').get(key))
@@ -278,51 +246,57 @@ const LectorDB = (() => {
     });
   }
 
+  function getAllMeta() {
+    return open().then((db) =>
+      reqToPromise(db.transaction('appMeta', 'readonly').objectStore('appMeta').getAll())
+    );
+  }
+
+  /* ---------- BACKUP JSON ---------- */
   async function exportBackupData() {
-    const [books, mangas, mangaChapters, readingSessions, habitLogs, customHabits, codices] =
-      await Promise.all([
-        getAllBooks(),
-        getAllMangas(),
-        getAllMangaChapters(),
-        getAllReadingSessions(),
-        getAllHabitLogs(),
-        getAllCustomHabits(),
-        getAllCodices()
-      ]);
+    const [books, mangas, mangaChapters, readingSessions, appMeta] = await Promise.all([
+      getAllBooks(),
+      getAllMangas(),
+      getAllMangaChapters(),
+      getAllReadingSessions(),
+      getAllMeta()
+    ]);
+
     return {
-      schemaVersion: 2,
+      schemaVersion: 3,
       exportedAt: new Date().toISOString(),
+      appTheme: localStorage.getItem('lector_app_theme') || 'abisal',
       books,
       mangas,
       mangaChapters,
       readingSessions,
-      habitLogs,
-      customHabits,
-      codices
+      appMeta
     };
   }
 
   async function importBackupData(data) {
-    if (!data || typeof data !== 'object') throw new Error('Backup inválido.');
-    const stores = ['readingSessions', 'habitLogs', 'customHabits', 'codices'];
-    await runTx(stores, 'readwrite', (tx) => {
+    if (!data || typeof data !== 'object') {
+      throw new Error('Archivo de backup inválido.');
+    }
+
+    await runTx(['readingSessions', 'appMeta'], 'readwrite', (tx) => {
       if (Array.isArray(data.readingSessions)) {
-        const s = tx.objectStore('readingSessions');
-        data.readingSessions.forEach((item) => item && item.id && s.put(item));
+        const rsStore = tx.objectStore('readingSessions');
+        data.readingSessions.forEach((item) => {
+          if (item && item.id) rsStore.put(item);
+        });
       }
-      if (Array.isArray(data.habitLogs)) {
-        const s = tx.objectStore('habitLogs');
-        data.habitLogs.forEach((item) => item && item.dateKey && s.put(item));
-      }
-      if (Array.isArray(data.customHabits)) {
-        const s = tx.objectStore('customHabits');
-        data.customHabits.forEach((item) => item && item.id && s.put(item));
-      }
-      if (Array.isArray(data.codices)) {
-        const s = tx.objectStore('codices');
-        data.codices.forEach((item) => item && item.id && s.put(item));
+      if (Array.isArray(data.appMeta)) {
+        const metaStore = tx.objectStore('appMeta');
+        data.appMeta.forEach((item) => {
+          if (item && item.key) metaStore.put(item);
+        });
       }
     });
+
+    if (typeof data.appTheme === 'string' && data.appTheme.trim()) {
+      localStorage.setItem('lector_app_theme', data.appTheme.trim());
+    }
   }
 
   return {
@@ -333,6 +307,7 @@ const LectorDB = (() => {
     saveBook,
     deleteBook,
     getAllMangas,
+    getManga,
     saveManga,
     getChaptersByManga,
     getAllMangaChapters,
@@ -343,17 +318,10 @@ const LectorDB = (() => {
     saveReadingSession,
     getAllReadingSessions,
     getReadingSessionsByDate,
-    saveHabitLog,
-    getHabitLog,
-    getAllHabitLogs,
-    getAllCustomHabits,
-    saveCustomHabit,
-    deleteCustomHabit,
-    getAllCodices,
-    saveCodex,
-    deleteCodex,
+    getReadingSessionsByItem,
     getMeta,
     setMeta,
+    getAllMeta,
     exportBackupData,
     importBackupData
   };

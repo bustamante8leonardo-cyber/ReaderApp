@@ -1,6 +1,10 @@
-/* Visor PDF para Mangas: flechas (← / →), touch SOLO para zoom y paneo */
+/* Visor PDF V2.1:
+   - Navegación con flechas (← / →), touch SOLO para zoom y paneo.
+   - Integrado con ReadingTracker (bloques estrictos de 5 min agrupados por carpeta PDF).
+*/
 const PdfReader = (() => {
   let state = {
+    mangaName: '',
     chapter: null,
     pdfDoc: null,
     renderTask: null,
@@ -44,7 +48,6 @@ const PdfReader = (() => {
   }
 
   function applyTransform() {
-    // Limitar paneo para no perder la página fuera de pantalla
     const stageW = els.stage.clientWidth;
     const stageH = els.stage.clientHeight;
     const maxPanX = Math.max(0, (els.canvas.offsetWidth * state.scale - stageW) / 2 + 24);
@@ -110,7 +113,7 @@ const PdfReader = (() => {
       const availH = Math.max(200, els.stage.clientHeight - 4);
       const fitScale = Math.min(availW / baseViewport.width, availH / baseViewport.height);
 
-      // Limitar DPR a 2 para cuidar la memoria RAM del Moto G22
+      // Limitar DPR a 2 para cuidar la memoria RAM en dispositivos modestos
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const renderViewport = page.getViewport({ scale: fitScale * dpr });
 
@@ -145,6 +148,7 @@ const PdfReader = (() => {
 
   function bindTouchZoom() {
     els.stage.addEventListener('touchstart', (e) => {
+      if (typeof ReadingTracker !== 'undefined') ReadingTracker.recordActivity();
       if (e.touches.length === 2) {
         state.isPanning = false;
         state.pinchStartDist = touchDistance(e.touches[0], e.touches[1]);
@@ -187,7 +191,7 @@ const PdfReader = (() => {
   }
 
   async function close() {
-    if (typeof ReadingTracker !== 'undefined') await ReadingTracker.stop();
+    if (typeof ReadingTracker !== 'undefined') ReadingTracker.stop();
     await persistProgress();
     if (state.renderTask) {
       try { state.renderTask.cancel(); } catch (_) {}
@@ -204,6 +208,7 @@ const PdfReader = (() => {
     }
     const cb = state.onCloseCallback;
     state.chapter = null;
+    state.mangaName = '';
     if (cb) cb();
   }
 
@@ -217,7 +222,10 @@ const PdfReader = (() => {
     els.nextBtn.addEventListener('click', () => {
       if (state.pageNum < state.totalPages) renderPage(state.pageNum + 1);
     });
-    els.zoomReset.addEventListener('click', resetZoom);
+    els.zoomReset.addEventListener('click', () => {
+      if (typeof ReadingTracker !== 'undefined') ReadingTracker.recordActivity();
+      resetZoom();
+    });
     bindTouchZoom();
     window.addEventListener('keydown', (e) => {
       if (els.root.classList.contains('hidden') || !state.pdfDoc) return;
@@ -249,9 +257,11 @@ const PdfReader = (() => {
       return;
     }
     configureWorker();
+    state.mangaName = mangaName || 'PDF';
     state.chapter = { ...chapterMeta };
     state.onCloseCallback = onClose;
-    els.titleBar.textContent = `${mangaName} — ${chapterMeta.name.replace(/\.pdf$/i, '')}`;
+    const cleanFileName = (chapterMeta.name || 'Documento').replace(/\.pdf$/i, '');
+    els.titleBar.textContent = `${state.mangaName} — ${cleanFileName}`;
     els.pageBar.textContent = '—';
     els.root.classList.remove('hidden');
     els.loading.classList.remove('hidden');
@@ -261,13 +271,20 @@ const PdfReader = (() => {
 
     try {
       const blob = await LectorDB.getChapterFile(chapterMeta.id);
-      if (!blob) throw new Error('No se encontró el PDF del capítulo.');
+      if (!blob) throw new Error('No se encontró el archivo PDF guardado.');
       const arrBuf = await blob.arrayBuffer();
       state.pdfDoc = await pdfjsLib.getDocument({ data: arrBuf }).promise;
       state.totalPages = state.pdfDoc.numPages;
       const startPage = Math.max(1, Math.min(state.totalPages, chapterMeta.lastPage || 1));
       await renderPage(startPage);
-      if (typeof ReadingTracker !== 'undefined') ReadingTracker.start('pdf');
+
+      if (typeof ReadingTracker !== 'undefined') {
+        ReadingTracker.start({
+          itemId: chapterMeta.mangaId || chapterMeta.id,
+          itemTitle: state.mangaName || cleanFileName,
+          type: 'pdf'
+        });
+      }
     } catch (err) {
       els.loading.classList.add('hidden');
       alert(`Error al abrir el PDF: ${err.message}`);

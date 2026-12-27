@@ -1,51 +1,77 @@
-/* Controlador principal: 3 pestañas, acordeones, gestión y Quiz acumulativo */
+/* Controlador principal V2.1: 4 pestañas (Libros, PDFs, Hábitos, Más), 5 temas oscuros y Backup JSON */
 (() => {
-  const APP_VERSION = 'V1.1.0';
-  const QUIZ_EXAMPLE = JSON.stringify({
-    capitulos: [
-      {
-        numero: 1,
-        titulo: 'El inicio',
-        preguntas: [
-          {
-            pregunta: '¿Por qué decide viajar el protagonista?',
-            opciones: ['Por trabajo', 'Para resolver un misterio', 'Por accidente'],
-            correcta: 1,
-            explicacion: 'Opcional: explicación breve.'
-          }
-        ]
-      }
-    ]
-  }, null, 2);
+  const APP_VERSION = 'V2.1.0';
+  const THEME_STORAGE_KEY = 'lector_app_theme';
+  const THEME_META_COLORS = {
+    abisal: '#070E1A',
+    bosque: '#07130E',
+    amatista: '#110A1C',
+    grafito: '#0D0F12',
+    cobre: '#140C08'
+  };
 
   let books = [];
   let mangas = [];
   let chaptersByManga = {};
   let expandedBookId = null;
   let expandedMangaId = null;
-
-  // Estado del modal de Quiz
-  let quizSession = {
-    book: null,
-    chapterNums: [],
-    questions: [],
-    index: 0,
-    selected: null,
-    checked: false,
-    correctCount: 0
-  };
-
   let toastTimer = null;
 
   function showToast(msg) {
     const el = document.getElementById('toast');
+    if (!el) return;
     el.textContent = msg;
     el.classList.remove('hidden');
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => el.classList.add('hidden'), 2800);
   }
+  window.showToast = showToast;
 
-  /* ---------------- ORDENAMIENTO NATURAL DE CAPÍTULOS PDF ---------------- */
+  function stringToBase64Utf8(str) {
+    const bytes = new TextEncoder().encode(str);
+    let binary = '';
+    const chunk = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunk) {
+      binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+    }
+    return btoa(binary);
+  }
+
+  /* ---------------- TEMAS OSCUROS (5 PALETAS) ---------------- */
+  function applyAppTheme(themeId, persist = true) {
+    const validId = Object.prototype.hasOwnProperty.call(THEME_META_COLORS, themeId)
+      ? themeId
+      : 'abisal';
+
+    document.documentElement.setAttribute('data-app-theme', validId);
+
+    const metaTheme = document.getElementById('meta-theme-color');
+    if (metaTheme) {
+      metaTheme.setAttribute('content', THEME_META_COLORS[validId]);
+    }
+
+    document.querySelectorAll('#theme-picker .theme-chip').forEach((btn) => {
+      const isActive = btn.getAttribute('data-theme-id') === validId;
+      btn.classList.toggle('active', isActive);
+      btn.setAttribute('aria-checked', isActive ? 'true' : 'false');
+    });
+
+    if (persist) {
+      try {
+        localStorage.setItem(THEME_STORAGE_KEY, validId);
+      } catch (_) {}
+    }
+  }
+
+  function loadSavedTheme() {
+    let saved = 'abisal';
+    try {
+      saved = localStorage.getItem(THEME_STORAGE_KEY) || 'abisal';
+    } catch (_) {}
+    applyAppTheme(saved, false);
+  }
+
+  /* ---------------- ORDENAMIENTO NATURAL DE ARCHIVOS PDF ---------------- */
   const naturalCollator = new Intl.Collator('es', { numeric: true, sensitivity: 'base' });
 
   function extractLeadingNumber(filename) {
@@ -62,65 +88,32 @@
     });
   }
 
-  /* ---------------- VALIDACIÓN DEL QUIZ JSON ---------------- */
-  async function parseQuizFile(file) {
-    const text = await file.text();
-    let data;
-    try {
-      data = JSON.parse(text);
-    } catch (_) {
-      throw new Error('El archivo de quiz no es un JSON válido.');
-    }
-    if (!data || !Array.isArray(data.capitulos) || data.capitulos.length === 0) {
-      throw new Error('El JSON debe tener una lista "capitulos" con al menos un capítulo.');
-    }
-    for (const cap of data.capitulos) {
-      if (typeof cap.numero !== 'number' || !Array.isArray(cap.preguntas)) {
-        throw new Error('Cada capítulo debe tener "numero" (numérico) y "preguntas" (lista).');
-      }
-      for (const q of cap.preguntas) {
-        if (!q.pregunta || !Array.isArray(q.opciones) || q.opciones.length < 2) {
-          throw new Error(`Pregunta inválida en el capítulo ${cap.numero}.`);
-        }
-        if (typeof q.correcta !== 'number' || q.correcta < 0 || q.correcta >= q.opciones.length) {
-          throw new Error(`Índice "correcta" inválido en el capítulo ${cap.numero} (recordá que empieza en 0).`);
-        }
-      }
-    }
-    return data;
-  }
-
-  function getPendingQuizChapters(book) {
-    if (!book.quiz || !Array.isArray(book.quiz.capitulos)) return [];
-    const completed = Array.isArray(book.completedChapters) ? book.completedChapters : [];
-    const evaluated = Array.isArray(book.evaluatedChapters) ? book.evaluatedChapters : [];
-    const quizNumsWithQuestions = new Set(
-      book.quiz.capitulos.filter((c) => c.preguntas && c.preguntas.length > 0).map((c) => c.numero)
-    );
-    return completed.filter((n) => !evaluated.includes(n) && quizNumsWithQuestions.has(n)).sort((a, b) => a - b);
-  }
-
   /* ---------------- CARGA DE DATOS ---------------- */
   async function reloadData() {
     books = await LectorDB.getAllBooks();
     mangas = await LectorDB.getAllMangas();
     const allChapters = await LectorDB.getAllMangaChapters();
+
     chaptersByManga = {};
     for (const m of mangas) chaptersByManga[m.id] = [];
     for (const ch of allChapters) {
       if (!chaptersByManga[ch.mangaId]) chaptersByManga[ch.mangaId] = [];
       chaptersByManga[ch.mangaId].push(ch);
     }
-    for (const mId of Object.keys(chaptersByManga)) {
-      chaptersByManga[mId] = sortChapters(chaptersByManga[mId]);
+    for (const id of Object.keys(chaptersByManga)) {
+      chaptersByManga[id] = sortChapters(chaptersByManga[id]);
     }
+
     renderBiblioteca();
     renderMangas();
     renderManageSelectors();
+    if (typeof HabitsView !== 'undefined' && typeof HabitsView.render === 'function') {
+      await HabitsView.render();
+    }
     updateStorageInfo();
   }
 
-  /* ---------------- PESTAÑA 1: BIBLIOTECA ---------------- */
+  /* ---------------- PESTAÑA 1: LIBROS (EPUB) ---------------- */
   function renderBiblioteca() {
     const listEl = document.getElementById('books-list');
     const emptyEl = document.getElementById('books-empty');
@@ -139,7 +132,7 @@
       const trigger = document.createElement('button');
       trigger.type = 'button';
       trigger.className = 'acc-trigger';
-      trigger.innerHTML = `<span></span><span class="chevron">▸</span>`;
+      trigger.innerHTML = '<span></span><span class="chevron">▸</span>';
       trigger.firstChild.textContent = book.title || 'Sin título';
       trigger.addEventListener('click', () => {
         expandedBookId = expandedBookId === book.id ? null : book.id;
@@ -147,17 +140,6 @@
       });
 
       const pct = book.progress?.percent || 0;
-      const pending = getPendingQuizChapters(book);
-      let quizLabel = 'Lectura libre';
-      let quizClass = 'quiz-pill';
-      if (book.quiz) {
-        if (pending.length > 0) {
-          quizLabel = `Quiz: ${pending.length} cap. pend.`;
-          quizClass = 'quiz-pill has-pending';
-        } else {
-          quizLabel = 'Quiz cargado';
-        }
-      }
 
       const body = document.createElement('div');
       body.className = 'acc-body';
@@ -165,7 +147,6 @@
         <div class="book-stats">
           <span><strong>~${book.estimatedPages || '?'}</strong> págs.</span>
           <span>Avance: <strong>${pct}%</strong></span>
-          <span class="${quizClass}">${quizLabel}</span>
         </div>
         <div class="book-meta">
           <div>Autor: <span class="meta-author"></span></div>
@@ -177,14 +158,16 @@
       `;
       body.querySelector('.meta-author').textContent = book.author || 'Sin especificar';
       body.querySelector('.meta-genre').textContent = book.genre || 'Sin especificar';
-      body.querySelector('button').addEventListener('click', () => openBookFlow(book));
+      body.querySelector('button').addEventListener('click', () => {
+        EpubReader.open(book, () => reloadData());
+      });
 
       item.append(trigger, body);
       listEl.appendChild(item);
     }
   }
 
-  /* ---------------- PESTAÑA 2: MANGAS ---------------- */
+  /* ---------------- PESTAÑA 2: CARPETAS PDF ---------------- */
   function renderMangas() {
     const listEl = document.getElementById('mangas-list');
     const emptyEl = document.getElementById('mangas-empty');
@@ -206,7 +189,7 @@
       const trigger = document.createElement('button');
       trigger.type = 'button';
       trigger.className = 'acc-trigger';
-      trigger.innerHTML = `<span></span><span class="chevron">▸</span>`;
+      trigger.innerHTML = '<span></span><span class="chevron">▸</span>';
       trigger.firstChild.textContent = manga.name;
       trigger.addEventListener('click', () => {
         expandedMangaId = expandedMangaId === manga.id ? null : manga.id;
@@ -217,13 +200,13 @@
       body.className = 'acc-body';
       const summary = document.createElement('div');
       summary.className = 'manga-summary';
-      summary.textContent = `Caps leídos: ${readCount} / ${chList.length}`;
+      summary.textContent = `Archivos leídos: ${readCount} / ${chList.length}`;
       body.appendChild(summary);
 
       if (chList.length === 0) {
         const emptyMsg = document.createElement('p');
         emptyMsg.className = 'hint';
-        emptyMsg.textContent = 'Esta carpeta no tiene capítulos todavía. Agregalos desde la pestaña Más.';
+        emptyMsg.textContent = 'Esta carpeta no tiene archivos todavía. Agregalos desde la pestaña Más.';
         body.appendChild(emptyMsg);
       } else {
         const ul = document.createElement('ul');
@@ -262,143 +245,8 @@
     }
   }
 
-  /* ---------------- FLUJO DE QUIZ AL RETOMAR LIBRO ---------------- */
-  function openBookFlow(book) {
-    const pendingNums = getPendingQuizChapters(book);
-    if (pendingNums.length === 0) {
-      EpubReader.open(book, () => reloadData());
-      return;
-    }
-
-    const questions = [];
-    for (const num of pendingNums) {
-      const cap = book.quiz.capitulos.find((c) => c.numero === num);
-      if (cap && Array.isArray(cap.preguntas)) {
-        for (const q of cap.preguntas) {
-          questions.push({ ...q, chapterNum: num, chapterTitle: cap.titulo || '' });
-        }
-      }
-    }
-
-    if (questions.length === 0) {
-      EpubReader.open(book, () => reloadData());
-      return;
-    }
-
-    quizSession = {
-      book: JSON.parse(JSON.stringify(book)),
-      chapterNums: pendingNums,
-      questions,
-      index: 0,
-      selected: null,
-      checked: false,
-      correctCount: 0
-    };
-
-    document.getElementById('quiz-pending-label').textContent =
-      `Repaso pendiente: Cap. ${pendingNums.join(', ')}`;
-    document.getElementById('quiz-question-view').classList.remove('hidden');
-    document.getElementById('quiz-result-view').classList.add('hidden');
-    document.getElementById('quiz-modal').classList.remove('hidden');
-    renderQuizQuestion();
-  }
-
-  function renderQuizQuestion() {
-    const q = quizSession.questions[quizSession.index];
-    document.getElementById('quiz-counter').textContent =
-      `${quizSession.index + 1} / ${quizSession.questions.length} · Cap. ${q.chapterNum}`;
-    document.getElementById('quiz-heading').textContent = q.pregunta;
-
-    const optsEl = document.getElementById('quiz-options');
-    optsEl.innerHTML = '';
-    q.opciones.forEach((optText, idx) => {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'quiz-opt';
-      btn.textContent = optText;
-      btn.addEventListener('click', () => {
-        if (quizSession.checked) return;
-        quizSession.selected = idx;
-        optsEl.querySelectorAll('.quiz-opt').forEach((b, bi) => {
-          b.classList.toggle('selected', bi === idx);
-        });
-        document.getElementById('btn-quiz-action').disabled = false;
-      });
-      optsEl.appendChild(btn);
-    });
-
-    const fb = document.getElementById('quiz-feedback');
-    fb.classList.add('hidden');
-    fb.textContent = '';
-
-    const actionBtn = document.getElementById('btn-quiz-action');
-    actionBtn.textContent = 'Comprobar';
-    actionBtn.disabled = true;
-    quizSession.selected = null;
-    quizSession.checked = false;
-  }
-
-  function bindQuizEvents() {
-    document.getElementById('btn-quiz-action').addEventListener('click', () => {
-      const q = quizSession.questions[quizSession.index];
-      const actionBtn = document.getElementById('btn-quiz-action');
-
-      if (!quizSession.checked) {
-        if (quizSession.selected === null) return;
-        quizSession.checked = true;
-        const isCorrect = quizSession.selected === q.correcta;
-        if (isCorrect) quizSession.correctCount += 1;
-
-        document.querySelectorAll('#quiz-options .quiz-opt').forEach((btn, idx) => {
-          if (idx === q.correcta) btn.classList.add('correct');
-          else if (idx === quizSession.selected && !isCorrect) btn.classList.add('wrong');
-        });
-
-        const fb = document.getElementById('quiz-feedback');
-        fb.textContent = (isCorrect ? '¡Correcto!' : 'No era esa.') + (q.explicacion ? ` ${q.explicacion}` : '');
-        fb.classList.remove('hidden');
-
-        actionBtn.textContent =
-          quizSession.index < quizSession.questions.length - 1 ? 'Siguiente pregunta' : 'Ver resultado';
-        return;
-      }
-
-      if (quizSession.index < quizSession.questions.length - 1) {
-        quizSession.index += 1;
-        renderQuizQuestion();
-      } else {
-        document.getElementById('quiz-question-view').classList.add('hidden');
-        document.getElementById('quiz-result-view').classList.remove('hidden');
-        const total = quizSession.questions.length;
-        const pct = Math.round((quizSession.correctCount / total) * 100);
-        document.getElementById('quiz-score-text').textContent =
-          `Acertaste ${quizSession.correctCount} de ${total} (${pct}%)`;
-      }
-    });
-
-    // Saltar: NO marca los capítulos como evaluados -> se acumulan para la próxima vez
-    document.getElementById('btn-quiz-skip').addEventListener('click', () => {
-      const targetBook = quizSession.book;
-      document.getElementById('quiz-modal').classList.add('hidden');
-      EpubReader.open(targetBook, () => reloadData());
-    });
-
-    // Terminar repaso: marca los capítulos evaluados y entra a leer
-    document.getElementById('btn-quiz-finish').addEventListener('click', async () => {
-      const b = quizSession.book;
-      if (!Array.isArray(b.evaluatedChapters)) b.evaluatedChapters = [];
-      for (const n of quizSession.chapterNums) {
-        if (!b.evaluatedChapters.includes(n)) b.evaluatedChapters.push(n);
-      }
-      await LectorDB.saveBook(b, null);
-      document.getElementById('quiz-modal').classList.add('hidden');
-      EpubReader.open(b, () => reloadData());
-    });
-  }
-
-  /* ---------------- PESTAÑA 3: MÁS (GESTIÓN) ---------------- */
+  /* ---------------- PESTAÑA 4: MÁS (GESTIÓN) ---------------- */
   function renderManageSelectors() {
-    // Select de editar libros
     const bookSel = document.getElementById('edit-book-select');
     const prevBookId = bookSel.value;
     bookSel.innerHTML = books.length === 0
@@ -413,12 +261,11 @@
     if (books.some((b) => b.id === prevBookId)) bookSel.value = prevBookId;
     populateBookEditForm();
 
-    // Select de editar mangas
     const mangaSel = document.getElementById('edit-manga-select');
     const prevMangaId = mangaSel.value;
     mangaSel.innerHTML = mangas.length === 0
-      ? '<option value="">No hay carpetas de manga</option>'
-      : '<option value="">-- Elegí un manga --</option>';
+      ? '<option value="">No hay carpetas de PDF</option>'
+      : '<option value="">-- Elegí una carpeta --</option>';
     for (const m of mangas) {
       const opt = document.createElement('option');
       opt.value = m.id;
@@ -441,18 +288,9 @@
     document.getElementById('edit-book-title').value = book.title || '';
     document.getElementById('edit-book-author').value = book.author || '';
     document.getElementById('edit-book-genre').value = book.genre || '';
-    document.getElementById('edit-book-offset').value = book.quizChapterOffset || 0;
     document.getElementById('edit-book-file').value = '';
-    document.getElementById('edit-book-quiz').value = '';
     document.getElementById('edit-book-file-info').textContent =
       `Archivo actual: ${book.fileName || 'libro.epub'} (Avance guardado: ${book.progress?.percent || 0}%)`;
-    const quizCount = book.quiz?.capitulos?.length || 0;
-    document.getElementById('edit-book-quiz-info').textContent = book.quiz
-      ? `Quiz cargado: ${book.quizFileName || 'quiz.json'} (${quizCount} caps)`
-      : 'Sin quiz cargado (lectura libre)';
-    document.getElementById('btn-remove-quiz').classList.toggle('hidden', !book.quiz);
-    document.getElementById('edit-book-chapters-info').textContent =
-      `Capítulos detectados: ${book.detectedChapterCount || '?'} (usalo solo si el EPUB tiene prólogo u hojas previas que desfasan el quiz).`;
   }
 
   function populateMangaEditForm() {
@@ -473,19 +311,19 @@
     if (chList.length === 0) {
       const li = document.createElement('li');
       li.className = 'hint';
-      li.textContent = 'Sin capítulos todavía.';
+      li.textContent = 'Sin archivos todavía.';
       ul.appendChild(li);
       return;
     }
     for (const ch of chList) {
       const li = document.createElement('li');
       li.className = 'manage-item';
-      li.innerHTML = `<span></span><button type="button" class="icon-del-btn">Quitar</button>`;
+      li.innerHTML = '<span></span><button type="button" class="icon-del-btn">Quitar</button>';
       li.querySelector('span').textContent = `${ch.isRead ? '✓ ' : ''}${ch.name}`;
       li.querySelector('button').addEventListener('click', async () => {
         if (!confirm(`¿Quitar "${ch.name}" de ${manga.name}?`)) return;
         await LectorDB.deleteChapter(ch.id);
-        showToast('Capítulo eliminado');
+        showToast('Archivo eliminado');
         await reloadData();
       });
       ul.appendChild(li);
@@ -545,15 +383,31 @@
     document.querySelectorAll('.tab-panel').forEach((p) => {
       p.classList.toggle('active', p.id === `tab-${tabName}`);
     });
-    const titles = { biblioteca: 'Biblioteca', mangas: 'Mangas', mas: 'Más' };
+    const titles = {
+      biblioteca: 'Libros',
+      mangas: 'PDFs',
+      habitos: 'Hábitos',
+      mas: 'Más'
+    };
     document.getElementById('header-title').textContent = titles[tabName] || 'Lector';
     if (tabName === 'mas') updateStorageInfo();
+    if (tabName === 'habitos' && typeof HabitsView !== 'undefined' && typeof HabitsView.render === 'function') {
+      HabitsView.render();
+    }
   }
 
   function bindEvents() {
-    // 3 pestañas inferiores
+    // 4 pestañas inferiores
     document.querySelectorAll('.nav-btn').forEach((btn) => {
       btn.addEventListener('click', () => switchTab(btn.getAttribute('data-tab')));
+    });
+
+    // Selector de 5 temas oscuros
+    document.querySelectorAll('#theme-picker .theme-chip').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const themeId = btn.getAttribute('data-theme-id');
+        applyAppTheme(themeId, true);
+      });
     });
 
     // Sub-tabs en "Más": Libros (nuevo / editar)
@@ -566,7 +420,7 @@
       });
     });
 
-    // Sub-tabs en "Más": Mangas (nuevo / editar)
+    // Sub-tabs en "Más": Carpetas PDF (nueva / editar)
     document.querySelectorAll('[data-manga-mode]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const mode = btn.getAttribute('data-manga-mode');
@@ -576,20 +430,16 @@
       });
     });
 
-    // Alta de libro nuevo
+    // Alta de libro nuevo (.epub)
     document.getElementById('form-book-new').addEventListener('submit', async (e) => {
       e.preventDefault();
       const epubFile = document.getElementById('new-book-file').files[0];
-      const quizFile = document.getElementById('new-book-quiz').files[0];
       if (!epubFile) return;
 
       const btn = document.getElementById('btn-save-new-book');
       btn.disabled = true;
       btn.textContent = 'Procesando...';
       try {
-        let quizData = null;
-        if (quizFile) quizData = await parseQuizFile(quizFile);
-
         const inspected = await EpubParser.inspectMetadataOnly(epubFile);
         const manualTitle = document.getElementById('new-book-title').value.trim();
         const manualAuthor = document.getElementById('new-book-author').value.trim();
@@ -604,13 +454,8 @@
           fileSize: epubFile.size,
           estimatedPages: inspected.estimatedPages,
           detectedChapterCount: inspected.chapterCount,
-          quiz: quizData,
-          quizFileName: quizFile ? quizFile.name : null,
-          quizChapterOffset: 0,
-          completedChapters: [],
-          evaluatedChapters: [],
           progress: { chapterIdx: 0, pageRatio: 0, percent: 0, updatedAt: Date.now() },
-          readerPrefs: { theme: 'light', font: 'atkinson', fontSize: 18 }
+          readerPrefs: { theme: 'dark', font: 'atkinson', fontSize: 18 }
         };
 
         await LectorDB.saveBook(meta, epubFile);
@@ -641,23 +486,16 @@
       updated.title = document.getElementById('edit-book-title').value.trim() || existing.title;
       updated.author = document.getElementById('edit-book-author').value.trim();
       updated.genre = document.getElementById('edit-book-genre').value.trim();
-      updated.quizChapterOffset = Math.max(0, parseInt(document.getElementById('edit-book-offset').value || '0', 10));
 
       const newEpub = document.getElementById('edit-book-file').files[0];
-      const newQuiz = document.getElementById('edit-book-quiz').files[0];
 
       try {
-        if (newQuiz) {
-          updated.quiz = await parseQuizFile(newQuiz);
-          updated.quizFileName = newQuiz.name;
-        }
         if (newEpub) {
           const inspected = await EpubParser.inspectMetadataOnly(newEpub);
           updated.fileName = newEpub.name;
           updated.fileSize = newEpub.size;
           updated.estimatedPages = inspected.estimatedPages;
           updated.detectedChapterCount = inspected.chapterCount;
-          // Clampear solo si el nuevo EPUB tiene menos secciones que antes; conservar progreso intacto
           if (updated.progress && updated.progress.chapterIdx >= inspected.spineCount) {
             updated.progress.chapterIdx = Math.max(0, inspected.spineCount - 1);
           }
@@ -668,19 +506,6 @@
       } catch (err) {
         alert(`Error al actualizar: ${err.message}`);
       }
-    });
-
-    // Quitar quiz de un libro
-    document.getElementById('btn-remove-quiz').addEventListener('click', async () => {
-      const id = document.getElementById('edit-book-select').value;
-      const existing = books.find((b) => b.id === id);
-      if (!existing || !confirm('¿Quitar el quiz de este libro? Pasará a lectura libre.')) return;
-      const updated = JSON.parse(JSON.stringify(existing));
-      updated.quiz = null;
-      updated.quizFileName = null;
-      await LectorDB.saveBook(updated, null);
-      showToast('Quiz eliminado');
-      await reloadData();
     });
 
     // Eliminar libro completo
@@ -694,7 +519,7 @@
       await reloadData();
     });
 
-    // Crear carpeta de manga nueva
+    // Crear carpeta PDF nueva
     document.getElementById('form-manga-new').addEventListener('submit', async (e) => {
       e.preventDefault();
       const name = document.getElementById('new-manga-name').value.trim();
@@ -718,16 +543,16 @@
       }
 
       e.target.reset();
-      showToast(files.length > 0 ? `Carpeta creada con ${files.length} cap(s)` : 'Carpeta de manga creada');
+      showToast(files.length > 0 ? `Carpeta creada con ${files.length} archivo(s)` : 'Carpeta PDF creada');
       await reloadData();
       expandedMangaId = manga.id;
       switchTab('mangas');
     });
 
-    // Selector editar manga
+    // Selector editar carpeta PDF
     document.getElementById('edit-manga-select').addEventListener('change', populateMangaEditForm);
 
-    // Renombrar carpeta manga
+    // Renombrar carpeta PDF
     document.getElementById('form-manga-rename').addEventListener('submit', async (e) => {
       e.preventDefault();
       const id = document.getElementById('edit-manga-select').value;
@@ -740,7 +565,7 @@
       await reloadData();
     });
 
-    // Subir capítulos a manga existente
+    // Subir archivos PDF a carpeta existente
     document.getElementById('btn-add-manga-chapters').addEventListener('click', async () => {
       const id = document.getElementById('edit-manga-select').value;
       const manga = mangas.find((m) => m.id === id);
@@ -764,30 +589,19 @@
         await LectorDB.saveChapter(ch, f);
       }
       document.getElementById('edit-manga-add-files').value = '';
-      showToast(`Se agregaron ${files.length} capítulo(s)`);
+      showToast(`Se agregaron ${files.length} archivo(s)`);
       await reloadData();
     });
 
-    // Eliminar carpeta manga completa
+    // Eliminar carpeta PDF completa
     document.getElementById('btn-delete-manga').addEventListener('click', async () => {
       const id = document.getElementById('edit-manga-select').value;
       const manga = mangas.find((m) => m.id === id);
-      if (!manga || !confirm(`¿Eliminar "${manga.name}" y todos sus capítulos?`)) return;
+      if (!manga || !confirm(`¿Eliminar "${manga.name}" y todos sus archivos?`)) return;
       await LectorDB.deleteManga(id);
       if (expandedMangaId === id) expandedMangaId = null;
       showToast('Carpeta eliminada');
       await reloadData();
-    });
-
-    // Copiar ejemplo JSON
-    document.getElementById('quiz-json-example').textContent = QUIZ_EXAMPLE;
-    document.getElementById('btn-copy-quiz-example').addEventListener('click', async () => {
-      try {
-        await navigator.clipboard.writeText(QUIZ_EXAMPLE);
-        showToast('Ejemplo JSON copiado');
-      } catch (_) {
-        showToast('No se pudo copiar automáticamente');
-      }
     });
 
     // Pedir almacenamiento persistente
@@ -798,6 +612,61 @@
         updateStorageInfo();
       }
     });
+
+    // Exportar Backup JSON (usa AndroidBridge.saveBase64File si está en la APK)
+    const btnExportBackup = document.getElementById('btn-export-backup');
+    if (btnExportBackup) {
+      btnExportBackup.addEventListener('click', async () => {
+        try {
+          const data = await LectorDB.exportBackupData();
+          const jsonStr = JSON.stringify(data, null, 2);
+          const dateStr = typeof ReadingTracker !== 'undefined'
+            ? ReadingTracker.getLogicalDateKey()
+            : new Date().toISOString().slice(0, 10);
+          const filename = `LectorSimple-Backup-${dateStr}.json`;
+
+          if (window.AndroidBridge && typeof window.AndroidBridge.saveBase64File === 'function') {
+            const b64 = stringToBase64Utf8(jsonStr);
+            const ok = window.AndroidBridge.saveBase64File(filename, 'application/json', b64);
+            showToast(ok ? `Backup guardado en Descargas: ${filename}` : 'No se pudo guardar el backup');
+            return;
+          }
+
+          const blob = new Blob([jsonStr], { type: 'application/json' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = filename;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 1500);
+          showToast(`Backup descargado: ${filename}`);
+        } catch (err) {
+          showToast(`Error al exportar: ${err.message}`);
+        }
+      });
+    }
+
+    // Restaurar Backup JSON
+    const inputImportBackup = document.getElementById('input-import-backup');
+    if (inputImportBackup) {
+      inputImportBackup.addEventListener('change', async (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        try {
+          const text = await file.text();
+          const parsed = JSON.parse(text);
+          await LectorDB.importBackupData(parsed);
+          e.target.value = '';
+          loadSavedTheme();
+          showToast('Backup restaurado correctamente');
+          await reloadData();
+        } catch (err) {
+          alert(`No se pudo restaurar el backup: ${err.message}`);
+        }
+      });
+    }
   }
 
   /* ---------------- REGISTRO SERVICE WORKER ---------------- */
@@ -806,7 +675,6 @@
       navigator.serviceWorker.register('./sw.js').catch(() => {});
     }
   }
-
 
   /* ---------------- PUENTE NATIVO PARA APK ANDROID ---------------- */
   window.LectorNative = {
@@ -845,27 +713,28 @@
         PdfReader.close();
         return true;
       }
-      const quizModal = document.getElementById('quiz-modal');
-      if (quizModal && !quizModal.classList.contains('hidden')) {
-        document.getElementById('btn-quiz-skip').click();
-        return true;
-      }
       return false;
     }
   };
 
   /* ---------------- INICIO ---------------- */
   document.addEventListener('DOMContentLoaded', () => {
-    document.querySelector('.version-line').textContent = `Versión ${APP_VERSION}`;
+    loadSavedTheme();
+    const versionEl = document.querySelector('.version-line');
+    if (versionEl) versionEl.textContent = `Versión ${APP_VERSION}`;
+
     const apkRow = document.getElementById('apk-settings-row');
     const apkUrlBtn = document.getElementById('btn-change-github-url');
     if (apkRow && apkUrlBtn && window.AndroidBridge && typeof window.AndroidBridge.openUrlConfig === 'function') {
       apkRow.classList.remove('hidden');
       apkUrlBtn.addEventListener('click', () => window.AndroidBridge.openUrlConfig());
     }
+
     EpubReader.init();
     PdfReader.init();
-    bindQuizEvents();
+    if (typeof HabitsView !== 'undefined' && typeof HabitsView.init === 'function') {
+      HabitsView.init();
+    }
     bindEvents();
     registerSW();
     window.LectorNative.syncReaderState();
